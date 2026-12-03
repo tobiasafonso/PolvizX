@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>StanceTrees - Tweet Geographic Distribution</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Plus+Jakarta+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script>
+        // WebView Debug Console Interceptor
+        (function() {
+            const oldLog = console.log;
+            const oldWarn = console.warn;
+            const oldError = console.error;
+            
+            const logContainer = document.createElement('div');
+            logContainer.id = 'debug-console';
+            logContainer.style.position = 'fixed';
+            logContainer.style.bottom = '10px';
+            logContainer.style.right = '10px';
+            logContainer.style.width = '320px';
+            logContainer.style.maxHeight = '240px';
+            logContainer.style.overflowY = 'auto';
+            logContainer.style.background = 'rgba(4, 4, 13, 0.95)';
+            logContainer.style.color = '#00F2FE';
+            logContainer.style.fontFamily = 'monospace';
+            logContainer.style.fontSize = '10px';
+            logContainer.style.padding = '12px';
+            logContainer.style.borderRadius = '10px';
+            logContainer.style.zIndex = '999999';
+            logContainer.style.border = '1px solid rgba(255, 255, 255, 0.1)';
+            logContainer.style.boxShadow = '0 8px 32px rgba(0,0,0,0.5)';
+            logContainer.style.display = 'none';
+            
+            const header = document.createElement('div');
+            header.style.display = 'flex';
+            header.style.justifyContent = 'space-between';
+            header.style.alignItems = 'center';
+            header.style.borderBottom = '1px solid rgba(255,255,255,0.1)';
+            header.style.paddingBottom = '4px';
+            header.style.marginBottom = '6px';
+            header.style.fontWeight = 'bold';
+            header.innerHTML = `<span>DEBUG CONSOLE</span><button style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:12px;" onclick="document.getElementById('debug-console').style.display='none'">&times;</button>`;
+            logContainer.appendChild(header);
+
+            const list = document.createElement('div');
+            list.id = 'debug-log-list';
+            logContainer.appendChild(list);
+
+            document.addEventListener('DOMContentLoaded', () => {
+                document.body.appendChild(logContainer);
+                document.body.addEventListener('dblclick', () => {
+                    logContainer.style.display = logContainer.style.display === 'none' ? 'block' : 'none';
+                });
+            });
+
+            function addLog(msg, type = 'log') {
+                const item = document.createElement('div');
+                item.style.marginBottom = '4px';
+                item.style.wordBreak = 'break-all';
+                if (type === 'error') item.style.color = '#ff4d6a';
+                if (type === 'warn') item.style.color = '#fbbf24';
+                item.textContent = `[${type.toUpperCase()}] ${msg}`;
+                
+                const logList = document.getElementById('debug-log-list') || list;
+                logList.appendChild(item);
+                logContainer.scrollTop = logContainer.scrollHeight;
+            }
+
+            console.log = function(...args) {
+                oldLog.apply(console, args);
+                addLog(args.join(' '), 'log');
+            };
+            console.warn = function(...args) {
+                oldWarn.apply(console, args);
+                addLog(args.join(' '), 'warn');
+            };
+            console.error = function(...args) {
+                oldError.apply(console, args);
+                addLog(args.join(' '), 'error');
+            };
+            
+            window.addEventListener('error', function(e) {
+                console.error(e.message + " at " + e.filename + ":" + e.lineno);
+                // Automatically show console on uncaught errors
+                logContainer.style.display = 'block';
+            });
+        })();
+
+        // Dynamically load scripts with timeout and fallback support
+        function loadScript(url, timeoutMs = 8000) {
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    reject(new Error("Timeout loading script: " + url));
+                }, timeoutMs);
+                
+                const script = document.createElement('script');
+                script.src = url;
+                script.onload = () => {
+                    clearTimeout(timer);
+                    resolve();
+                };
+                script.onerror = () => {
+                    clearTimeout(timer);
+                    reject(new Error("Error loading script: " + url));
+                };
+                document.head.appendChild(script);
+            });
+        }
+    </script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #04040d;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow: hidden;
+            color: #e2e8f0;
+        }
+        #globe-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        
+        /* Glassmorphism overlays */
+        .glass-panel {
+            background: rgba(10, 10, 26, 0.55);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+        
+        /* Control Panel */
+        #control-panel {
+            position: absolute;
+            top: 24px;
+            left: 24px;
+            width: 380px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            max-height: 80vh;
+            overflow-y: auto;
+            transform: translateX(-440px);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            box-sizing: border-box;
+        }
+        #control-panel.open {
+            transform: translateX(0);
+        }
+        
+        /* Floating Toggle Button (Top Left) */
+        #toggle-panel-btn {
+            position: absolute;
+            top: 24px;
+            left: 24px;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 20px;
+            color: #ffffff;
+            z-index: 15;
+        }
+        #toggle-panel-btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+            transform: scale(1.05);
+        }
+        
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            justify-content: space-between;
+            width: 100%;
+        }
+        .logo-icon {
+            font-size: 24px;
+            background: linear-gradient(135deg, #00F2FE 0%, #4FACFE 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .logo-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 20px;
+            letter-spacing: 0.5px;
+            background: linear-gradient(to right, #ffffff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .search-container {
+            position: relative;
+        }
+        .search-input {
+            width: 100%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+            transition: all 0.3s;
+            box-sizing: border-box;
+        }
+        .search-input:focus {
+            border-color: #00E5A0;
+            background: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 0 12px rgba(0, 229, 160, 0.2);
+        }
+        .toggle-mode-btn {
+            width: 100%;
+            height: 38px;
+            border: 1px solid rgba(0, 242, 254, 0.4);
+            background: rgba(0, 242, 254, 0.08);
+            color: #00F2FE;
+            border-radius: 10px;
+            font-size: 11px;
+            font-family: inherit;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-sizing: border-box;
+            margin-bottom: 16px;
+        }
+        .toggle-mode-btn:hover {
+            background: rgba(0, 242, 254, 0.18);
+            box-shadow: 0 0 12px rgba(0, 242, 254, 0.4);
+            transform: translateY(-1px);
+        }
+        
+        /* Stance Filters */
+        .filter-group {
+            display: flex;
+            gap: 8px;
+        }
+        .filter-btn {
+            flex: 1;
+            padding: 10px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            color: #94a3b8;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.2s ease-in-out;
+        }
+        .filter-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+        }
+        .filter-btn.active[data-filter="all"] {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(255, 255, 255, 0.25);
+            color: #ffffff;
+        }
+        .filter-btn.active[data-filter="pro"] {
+            background: rgba(0, 229, 160, 0.15);
+            border-color: #00E5A0;
+            color: #00E5A0;
+        }
+        .filter-btn.active[data-filter="anti"] {
+            background: rgba(255, 77, 106, 0.15);
+            border-color: #FF4D6A;
+            color: #FF4D6A;
+        }
+        
+        /* Stats block */
+        .stats-block {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 16px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.03);
+        }
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+        }
+        .stat-lbl {
+            color: #94a3b8;
+        }
+        .stat-val {
+            font-weight: 600;
+        }
+        
+        /* Legend */
+        .legend-container {
+            position: absolute;
+            bottom: 24px;
+            left: 24px;
+            padding: 12px 20px;
+            display: flex;
+            gap: 20px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        .dot-pro { background: #00E5A0; box-shadow: 0 0 8px #00E5A0; }
+        .dot-anti { background: #FF4D6A; box-shadow: 0 0 8px #FF4D6A; }
+        .dot-neu { background: #a0a0b0; }
+        
+        /* Loading Overlay */
+        #loader {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #04040d;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            z-index: 100;
+            transition: opacity 0.5s;
+        }
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid rgba(0, 242, 254, 0.1);
+            border-radius: 50%;
+            border-top-color: #00F2FE;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .loader-text {
+            font-size: 14px;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+        
+        /* Custom Tooltip Styling */
+        .globe-tooltip {
+            font-family: inherit !important;
+            background: rgba(10, 10, 26, 0.85) !important;
+            backdrop-filter: blur(10px) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 12px !important;
+            padding: 12px 16px !important;
+            color: #ffffff !important;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+            font-size: 13px !important;
+            pointer-events: none;
+            max-width: 250px;
+        }
+        .tooltip-title {
+            font-weight: 700;
+            margin-bottom: 6px;
+            color: #00F2FE;
+        }
+        .tooltip-row {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 4px;
+        }
+        .tooltip-val-pro { color: #00E5A0; font-weight: 600; }
+        .tooltip-val-anti { color: #FF4D6A; font-weight: 600; }
+        
+        /* Details Drawer (Popup) */
+        #detail-drawer {
+            position: absolute;
+            top: 24px;
+            right: 24px;
+            width: 420px;
+            max-height: calc(100vh - 48px);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            transform: translateX(500px);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow-y: auto;
+        }
+        #detail-drawer.open {
+            transform: translateX(0);
+        }
+        .drawer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .drawer-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 18px;
+        }
+        .close-btn {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 50%;
+            transition: background 0.2s;
+        }
+        .close-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+        }
+        
+        .tweet-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 16px;
+            font-size: 13px;
+            line-height: 1.5;
+            color: #cbd5e1;
+            margin-bottom: 12px;
+        }
+        
+        /* Timeline Panel in bottom center */
+        #timeline-panel {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 500px;
+            padding: 16px 24px;
+            display: none; /* Hidden if no timeline data */
+            flex-direction: column;
+            gap: 10px;
+            box-sizing: border-box;
+        }
+        .timeline-controls {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            width: 100%;
+        }
+        .play-btn {
+            background: linear-gradient(135deg, #00F2FE 0%, #4FACFE 100%);
+            border: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: #04040d;
+            font-size: 14px;
+            transition: all 0.2s;
+            box-shadow: 0 0 10px rgba(0, 242, 254, 0.4);
+            flex-shrink: 0;
+            outline: none;
+        }
+        .play-btn:hover {
+            transform: scale(1.08);
+            box-shadow: 0 0 15px rgba(0, 242, 254, 0.6);
+        }
+        .timeline-slider-container {
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            position: relative;
+            height: 36px;
+        }
+        .timeline-slider {
+            width: 100%;
+            -webkit-appearance: none;
+            background: transparent;
+            outline: none;
+            cursor: pointer;
+            position: relative;
+            z-index: 2;
+            height: 100%;
+            margin: 0;
+        }
+        .timeline-slider::-webkit-slider-runnable-track {
+            background: transparent;
+            border: none;
+        }
+        .timeline-slider::-moz-range-track {
+            background: transparent;
+            border: none;
+        }
+        .timeline-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #00F2FE;
+            box-shadow: 0 0 8px #00F2FE;
+            cursor: pointer;
+            transition: transform 0.1s;
+            position: relative;
+            z-index: 3;
+        }
+        .timeline-waveform {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 4px;
+            bottom: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 1;
+        }
+        .waveform-bar {
+            flex-grow: 1;
+            margin: 0 1px;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.18);
+            border-radius: 1px;
+            transition: background-color 0.1s, transform 0.1s;
+        }
+        .waveform-bar.active {
+            background-color: #00F2FE;
+            box-shadow: 0 0 4px rgba(0, 242, 254, 0.4);
+        }
+        .timeline-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        .timeline-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #00F2FE;
+            min-width: 120px;
+            text-align: right;
+            font-family: monospace;
+            flex-shrink: 0;
+        }
+        .timeline-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            font-size: 11px;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+        
+    </style>
+</head>
+<body>
+
+    <div id="loader">
+        <div class="spinner"></div>
+        <div class="loader-text" id="loader-text">Loading geographic data...</div>
+    </div>
+
+    <div id="globe-container"></div>
+
+    <!-- Floating Toggle Button -->
+    <div id="toggle-panel-btn" class="glass-panel" onclick="openControlPanel()" style="display: flex; align-items: center; justify-content: center;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    </div>
+
+    <div id="control-panel" class="glass-panel">
+        <div class="logo-area">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div class="logo-title">StanceTrees Globe</div>
+            </div>
+            <button class="close-btn" onclick="closeControlPanel()">&times;</button>
+        </div>
+        
+        <div class="search-container">
+            <input type="text" id="search-box" class="search-input" placeholder="Search keywords...">
+        </div>
+        
+        <button class="toggle-mode-btn" id="toggle-mode-btn" onclick="toggleMapMode()">
+            <span>VIEW 3D HEATMAP</span>
+        </button>
+        
+        <div class="filter-group">
+            <button class="filter-btn active" data-filter="all">All</button>
+            <button class="filter-btn" data-filter="pro">Pro</button>
+            <button class="filter-btn" data-filter="anti">Anti</button>
+        </div>
+        
+        <div class="date-filter-container" style="margin-top: 16px;">
+            <div style="font-size: 11px; color: rgba(255,255,255,0.6); font-weight: bold; margin-bottom: 6px; letter-spacing: 0.5px; text-transform: uppercase;">Filter by Date</div>
+            <div style="display: flex; gap: 8px;">
+                <select id="start-date-select" onchange="onDateFilterChange()" style="flex: 1; padding: 8px; border-radius: 8px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #fff; font-size: 11px; font-family: inherit; outline: none; cursor: pointer;">
+                    <option value="">From the start</option>
+                </select>
+                <select id="end-date-select" onchange="onDateFilterChange()" style="flex: 1; padding: 8px; border-radius: 8px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #fff; font-size: 11px; font-family: inherit; outline: none; cursor: pointer;">
+                    <option value="">To the end</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="stats-block">
+            <div class="stat-row">
+                <span class="stat-lbl">Showing Clusters</span>
+                <span class="stat-val" id="stat-showing-points">0</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-lbl">Geocoded Tweets</span>
+                <span class="stat-val" id="stat-showing-tweets">0</span>
+            </div>
+            <div class="stat-row" style="display: flex; align-items: center; justify-content: space-between;">
+                <span class="stat-lbl" style="display: flex; align-items: center; gap: 6px;">
+                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: #00E5A0;"></span>
+                    Pro Tweets
+                </span>
+                <span class="stat-val" id="stat-pro-tweets" style="color: #00E5A0; font-weight: 600;">0</span>
+            </div>
+            <div class="stat-row" style="display: flex; align-items: center; justify-content: space-between;">
+                <span class="stat-lbl" style="display: flex; align-items: center; gap: 6px;">
+                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: #FF4D6A;"></span>
+                    Anti Tweets
+                </span>
+                <span class="stat-val" id="stat-anti-tweets" style="color: #FF4D6A; font-weight: 600;">0</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-lbl">Total Dataset</span>
+                <span class="stat-val" id="stat-total" style="color: #94a3b8;">0</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="legend-container glass-panel">
+        <div class="legend-item">
+            <div class="legend-dot dot-pro"></div>
+            <span>Pro Climate Action</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot dot-anti"></div>
+            <span>Anti/Denial</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot dot-neu"></div>
+            <span>Neutral/Mixed</span>
+        </div>
+    </div>
+
+    <!-- Timeline Panel -->
+    <div id="timeline-panel" class="glass-panel">
+        <div class="timeline-header">
+            <span>PUBLIC OPINION TIMELINE EVOLUTION</span>
+            <span id="timeline-mode-indicator">ACTIVE PLAYBACK</span>
+        </div>
+        <div class="timeline-controls">
+            <button class="play-btn" id="play-btn" onclick="togglePlay()"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21 5 3"/></svg></button>
+            <div class="timeline-slider-container">
+                <div class="timeline-waveform" id="timeline-waveform"></div>
+                <input type="range" id="timeline-slider" class="timeline-slider" min="0" max="19" value="19" oninput="onSliderInput(this.value)">
+            </div>
+            <div class="timeline-label" id="timeline-date">Loading...</div>
+        </div>
+    </div>
+
+    <div id="detail-drawer" class="glass-panel">
+        <div class="drawer-header">
+            <div class="drawer-title" id="drawer-location">Location details</div>
+            <button class="close-btn" id="close-drawer-btn">&times;</button>
+        </div>
+        <div id="drawer-stats" style="font-size: 13px; color: #94a3b8;">
+            <!-- stats go here -->
+        </div>
+        <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.08); margin: 8px 0;">
+        <div id="drawer-tweets-list" style="display: flex; flex-direction: column; gap: 8px;">
+            <!-- tweets go here -->
+        </div>
+    </div>
+
+    <script>
+        const userId = "##USER_ID##";
+        const filename = "##FILENAME##";
+        const isPublic = ##IS_PUBLIC_JS##;
+        
+        const baseUrl = window.location.origin;
+        const geoUrl = isPublic 
+            ? `${baseUrl}/public/geodata/${filename}`
+            : `${baseUrl}/user/${userId}/geodata/${filename}`;
+        const searchUrl = isPublic
+            ? `${baseUrl}/public/geosearch/${filename}`
+            : `${baseUrl}/user/${userId}/geosearch/${filename}`;
+
+        let activeFilter = 'all';
+        let rawData = null;
+        let filteredPoints = [];
+        let globe = null;
+
+        // Timeline playback variables
+        let timelineLabels = [];
+        let isTimelineActive = false;
+        let timelineIndex = 19.0;
+        let playInterval = null;
+        let isPlaying = false;
+        let dateFilterStart = 0;
+        let dateFilterEnd = 20;
+
+        // Collapsible Left Panel Handlers
+        function openControlPanel() {
+            document.getElementById('control-panel').classList.add('open');
+            document.getElementById('toggle-panel-btn').style.display = 'none';
+        }
+
+        function closeControlPanel() {
+            document.getElementById('control-panel').classList.remove('open');
+            setTimeout(() => {
+                if (!document.getElementById('control-panel').classList.contains('open')) {
+                    document.getElementById('toggle-panel-btn').style.display = 'flex';
+                }
+            }, 250);
+        }
+
+        // Dynamic points properties for timeline interpolation
+        // Dynamic points properties for timeline interpolation
+        function getInterpolatedSize(d, index) {
+            const baseSize = Math.min(2.2, 0.2 + Math.log10(d.count) * 0.45);
+            if (!isTimelineActive || !d.sizesOverTime || d.sizesOverTime.length === 0) {
+                return baseSize;
+            }
+            if (index < dateFilterStart || index > dateFilterEnd) {
+                return 0.0;
+            }
+            
+            const maxIdx = (timelineLabels && timelineLabels.length > 0) ? timelineLabels.length - 1 : 19;
+            const idx = Math.min(maxIdx, Math.max(0, index));
+            
+            const startCount = dateFilterStart > 0 ? d.countsOverTime[dateFilterStart - 1] : 0;
+            const endCountTotal = d.countsOverTime[dateFilterEnd];
+            const totalInRange = endCountTotal - startCount;
+            
+            if (totalInRange <= 0) return 0.0;
+            
+            const binFloor = Math.floor(idx);
+            const binCeil = Math.min(maxIdx, binFloor + 1);
+            const fraction = idx - binFloor;
+            
+            const countFloor = d.countsOverTime[binFloor] !== undefined ? d.countsOverTime[binFloor] : 0;
+            const countCeil = d.countsOverTime[binCeil] !== undefined ? d.countsOverTime[binCeil] : 0;
+            const currentCount = countFloor + (countCeil - countFloor) * fraction;
+            
+            const countAdded = Math.max(0, currentCount - startCount);
+            const ratio = countAdded / totalInRange;
+            
+            return ratio * baseSize;
+        }
+
+        function getInterpolatedAltitude(d, index) {
+            if (!isTimelineActive || !d.sizesOverTime || d.sizesOverTime.length === 0) {
+                return 0.01;
+            }
+            if (index < dateFilterStart || index > dateFilterEnd) {
+                return 0.0;
+            }
+            const size = getInterpolatedSize(d, index);
+            return size > 0.001 ? 0.01 : 0.0;
+        }
+
+        function getInterpolatedStanceVal(d, index) {
+            if (!isTimelineActive || !d.colorsOverTime || d.colorsOverTime.length === 0) {
+                return d.avg_stance !== undefined ? d.avg_stance : 1.0;
+            }
+            if (index < dateFilterStart || index > dateFilterEnd) {
+                return 1.0;
+            }
+            
+            const maxIdx = (timelineLabels && timelineLabels.length > 0) ? timelineLabels.length - 1 : 19;
+            const idx = Math.min(maxIdx, Math.max(0, index));
+            
+            const binFloor = Math.floor(idx);
+            const binCeil = Math.min(maxIdx, binFloor + 1);
+            const fraction = idx - binFloor;
+            
+            const countFloor = d.countsOverTime[binFloor] !== undefined ? d.countsOverTime[binFloor] : 0;
+            const countCeil = d.countsOverTime[binCeil] !== undefined ? d.countsOverTime[binCeil] : 0;
+            const countCurrent = countFloor + (countCeil - countFloor) * fraction;
+            
+            const proFloor = d.proCountsOverTime[binFloor] !== undefined ? d.proCountsOverTime[binFloor] : 0;
+            const proCeil = d.proCountsOverTime[binCeil] !== undefined ? d.proCountsOverTime[binCeil] : 0;
+            const proCurrent = proFloor + (proCeil - proFloor) * fraction;
+            
+            const antiFloor = d.antiCountsOverTime[binFloor] !== undefined ? d.antiCountsOverTime[binFloor] : 0;
+            const antiCeil = d.antiCountsOverTime[binCeil] !== undefined ? d.antiCountsOverTime[binCeil] : 0;
+            const antiCurrent = antiFloor + (antiCeil - antiFloor) * fraction;
+            
+            const startCount = dateFilterStart > 0 ? d.countsOverTime[dateFilterStart - 1] : 0;
+            const startPro = dateFilterStart > 0 ? d.proCountsOverTime[dateFilterStart - 1] : 0;
+            const startAnti = dateFilterStart > 0 ? d.antiCountsOverTime[dateFilterStart - 1] : 0;
+            
+            const netCount = Math.max(0, countCurrent - startCount);
+            const netPro = Math.max(0, proCurrent - startPro);
+            const netAnti = Math.max(0, antiCurrent - startAnti);
+            
+            if (netCount <= 0) return 1.0;
+            
+            return (netPro * 2.0 + (netCount - netPro - netAnti) * 1.0) / netCount;
+        }
+
+        function getInterpolatedColor(d, index) {
+            if (isTimelineActive && d.sizesOverTime && d.sizesOverTime.length > 0) {
+                if (index < dateFilterStart || index > dateFilterEnd) {
+                    return 'rgba(0,0,0,0)';
+                }
+                const size = getInterpolatedSize(d, index);
+                if (size <= 0.001) {
+                    return 'rgba(0,0,0,0)';
+                }
+            }
+
+            const interpStance = getInterpolatedStanceVal(d, index);
+            
+            if (interpStance > 1.0) {
+                const t = (interpStance - 1.0);
+                return interpolateColor('#a0a0b0', '#00E5A0', t);
+            } else {
+                const t = interpStance;
+                return interpolateColor('#FF4D6A', '#a0a0b0', t);
+            }
+        }
+
+        function getStanceColorRGB(stanceVal, alpha = 1.0) {
+            if (stanceVal > 1.0) {
+                const t = (stanceVal - 1.0);
+                const r = Math.round(160 + t * (0 - 160));
+                const g = Math.round(160 + t * (229 - 160));
+                const b = Math.round(176 + t * (160 - 176));
+                return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+            } else {
+                const t = stanceVal;
+                const r = Math.round(255 + t * (160 - 255));
+                const g = Math.round(77 + t * (160 - 77));
+                const b = Math.round(106 + t * (176 - 106));
+                return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+            }
+        }
+
+        function interpolateColor(color1, color2, factor) {
+            const c1 = parseHex(color1);
+            const c2 = parseHex(color2);
+            const r = Math.round(c1.r + factor * (c2.r - c1.r));
+            const g = Math.round(c1.g + factor * (c2.g - c1.g));
+            const b = Math.round(c1.b + factor * (c2.b - c1.b));
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        function parseHex(hex) {
+            const clean = hex.replace('#', '');
+            return {
+                r: parseInt(clean.substring(0, 2), 16),
+                g: parseInt(clean.substring(2, 4), 16),
+                b: parseInt(clean.substring(4, 6), 16)
+            };
+        }
+
+        // Initialize Globe
+        function initGlobe() {
+            globe = Globe()
+                (document.getElementById('globe-container'))
+                .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-night.jpg')
+                .backgroundColor('#04040d')
+                .pointsData([])
+                .pointLat('lat')
+                .pointLng('lng')
+                .pointColor(d => getInterpolatedColor(d, timelineIndex))
+                .pointRadius(d => getInterpolatedSize(d, timelineIndex))
+                .pointAltitude(d => getInterpolatedAltitude(d, timelineIndex))
+                .pointLabel(d => {
+                    const size = getInterpolatedSize(d, timelineIndex);
+                    if (size <= 0.001) return '';
+                    return `
+                        <div class="globe-tooltip">
+                            <div class="tooltip-title">${d.place || 'Unknown Location'}</div>
+                            <div class="tooltip-row">
+                                <span>Tweets count:</span>
+                                <strong>${d.count}</strong>
+                            </div>
+                            <div class="tooltip-row">
+                                <span style="color: #00E5A0;">Pro Stance:</span>
+                                <span class="tooltip-val-pro">${d.pro}</span>
+                            </div>
+                            <div class="tooltip-row">
+                                <span style="color: #FF4D6A;">Anti Stance:</span>
+                                <span class="tooltip-val-anti">${d.anti}</span>
+                            </div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 4px;">
+                                Click to view tweets
+                            </div>
+                        </div>
+                    `;
+                })
+                .onPointClick(d => {
+                    const size = getInterpolatedSize(d, timelineIndex);
+                    if (size > 0.001) {
+                        showLocationDetails(d);
+                    }
+                })
+                .hexBinPointLat(d => d.lat)
+                .hexBinPointLng(d => d.lng)
+                .hexBinResolution(3)
+                .hexLabel(d => {
+                    let sumWeight = 0;
+                    let sumPro = 0;
+                    let sumAnti = 0;
+                    d.points.forEach(pt => {
+                        const weight = getInterpolatedSize(pt, timelineIndex);
+                        sumWeight += weight;
+                        sumPro += pt.pro * weight;
+                        sumAnti += pt.anti * weight;
+                    });
+                    
+                    if (sumWeight <= 0.001) return '';
+                    
+                    return `
+                        <div class="globe-tooltip">
+                            <div class="tooltip-title">Región de Calor 3D</div>
+                            <div class="tooltip-row">
+                                <span>Puntos en la región:</span>
+                                <strong>${d.points.length}</strong>
+                            </div>
+                            <div class="tooltip-row">
+                                <span>Pro-Clima (Int.):</span>
+                                <strong style="color: #00E5A0">${Math.round(sumPro)}</strong>
+                            </div>
+                            <div class="tooltip-row">
+                                <span>Anti-Clima (Int.):</span>
+                                <strong style="color: #FF4D6A">${Math.round(sumAnti)}</strong>
+                            </div>
+                        </div>
+                    `;
+                });
+
+            // Safe auto-rotate setup (deferred until controls are initialized)
+            function setupControls() {
+                const controls = globe.controls();
+                if (controls) {
+                    controls.autoRotate = true;
+                    controls.autoRotateSpeed = 0.4;
+                    controls.addEventListener('start', () => {
+                        controls.autoRotate = false;
+                    });
+                } else {
+                    requestAnimationFrame(setupControls);
+                }
+            }
+            setupControls();
+        }
+
+        // Show details in the side drawer
+        function showLocationDetails(point) {
+            document.getElementById('drawer-location').textContent = point.place || 'Cluster details';
+            document.getElementById('drawer-stats').innerHTML = `
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                    <span>Total Tweets in Cluster:</span>
+                    <strong style="color:#ffffff;">${point.count}</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                    <span style="color:#00E5A0;">Pro-Climate Stance:</span>
+                    <strong style="color:#00E5A0;">${point.pro}</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                    <span style="color:#FF4D6A;">Anti-Climate/Denial:</span>
+                    <strong style="color:#FF4D6A;">${point.anti}</strong>
+                </div>
+            `;
+            
+            const listContainer = document.getElementById('drawer-tweets-list');
+            listContainer.innerHTML = '';
+            
+            if (point.texts && point.texts.length > 0) {
+                point.texts.forEach(item => {
+                    const csvText = typeof item === 'object' ? item.text : item;
+                    const id = typeof item === 'object' ? item.id : '';
+                    
+                    const card = document.createElement('div');
+                    card.className = 'tweet-card';
+                    listContainer.appendChild(card);
+                    
+                    if (!id) {
+                        card.innerHTML = `<div style="font-size:12px; color:#cbd5e1;">${csvText}</div>`;
+                    } else {
+                        card.innerHTML = `
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                <div style="display:flex; align-items:center; gap:8px;">
+                                    <div class="mini-spinner" style="width:12px; height:12px; border:2px solid rgba(255,255,255,0.2); border-top-color:#00F2FE; border-radius:50%; animation:spin 1s linear infinite;"></div>
+                                    <span style="font-size:11px; color:#64748b; font-weight:600;">Verificando disponibilidad...</span>
+                                </div>
+                            </div>
+                        `;
+                        
+                        const applyActiveHover = () => {
+                            card.style.cursor = 'pointer';
+                            card.style.transition = 'background 0.2s, transform 0.2s, border-color 0.2s';
+                            card.onclick = () => {
+                                window.location.href = `https://twitter.com/i/status/${id}`;
+                            };
+                            card.onmouseover = () => {
+                                card.style.background = 'rgba(255, 255, 255, 0.07)';
+                                card.style.transform = 'translateY(-2px)';
+                                card.style.borderColor = 'rgba(0, 242, 254, 0.3)';
+                            };
+                            card.onmouseout = () => {
+                                card.style.background = 'rgba(255, 255, 255, 0.03)';
+                                card.style.transform = 'none';
+                                card.style.borderColor = 'rgba(255, 255, 255, 0.05)';
+                            };
+                        };
+                        
+                        fetch(`https://publish.twitter.com/oembed?url=https://twitter.com/i/status/${id}&omit_script=true`)
+                            .then(res => {
+                                if (res.status === 200) {
+                                    return res.json();
+                                } else if (res.status === 404 || res.status === 403 || res.status === 400) {
+                                    throw new Error('deleted');
+                                } else {
+                                    throw new Error('transient');
+                                }
+                            })
+                            .then(data => {
+                                card.style.background = 'rgba(255, 255, 255, 0.03)';
+                                card.style.borderColor = 'rgba(255, 255, 255, 0.08)';
+                                
+                                const authorName = data.author_name || 'Twitter User';
+                                const authorUrl = data.author_url || '';
+                                const username = authorUrl ? authorUrl.split('/').pop() : 'user';
+                                const initials = authorName.substring(0, 2).toUpperCase();
+                                
+                                card.innerHTML = `
+                                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                                        <div style="width:24px; height:24px; border-radius:50%; background:linear-gradient(135deg, #00F2FE 0%, #4FACFE 100%); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:bold; color:#04040d;">
+                                            ${initials}
+                                        </div>
+                                        <div style="display:flex; flex-direction:column;">
+                                            <span style="font-weight:600; font-size:12px; color:#ffffff;">${authorName}</span>
+                                            <span style="font-size:10px; color:#00F2FE; font-family:monospace;">@${username}</span>
+                                        </div>
+                                    </div>
+                                    <div style="margin-bottom:8px; font-size:12px; color:#cbd5e1;">${csvText}</div>
+                                    <div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; font-size:11px; color:#00F2FE; font-weight:600; margin-top:8px;">
+                                        <span>Ver en X / Twitter</span>
+                                        <span>↗</span>
+                                    </div>
+                                `;
+                                applyActiveHover();
+                            })
+                            .catch(err => {
+                                if (err.message === 'deleted') {
+                                    card.style.borderColor = 'rgba(255, 77, 106, 0.4)';
+                                    card.style.background = 'rgba(255, 77, 106, 0.02)';
+                                    card.innerHTML = `
+                                        <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px; color:#FF4D6A; font-weight:bold; font-size:11px;">
+                                            <span style="display:inline-block; width:6px; height:6px; background:#FF4D6A; border-radius:50%;"></span>
+                                            Tweet unavailable
+                                        </div>
+                                        <div style="font-size:11px; color:#64748b;">This tweet has been deleted, is private, or is unavailable in the API.</div>
+                                    `;
+                                } else {
+                                    card.style.borderColor = 'rgba(251, 191, 36, 0.4)';
+                                    card.style.background = 'rgba(251, 191, 36, 0.02)';
+                                    
+                                    let contentHtml = '';
+                                    const rtMatch = csvText.match(/^RT\\s+@([a-zA-Z0-9_]+):/);
+                                    if (rtMatch) {
+                                        const username = rtMatch[1];
+                                        const cleanText = csvText.replace(/^RT\\s+@[a-zA-Z0-9_]+:\\s*/, '');
+                                        contentHtml = `
+                                            <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                                                <div style="width:24px; height:24px; border-radius:50%; background:rgba(251, 191, 36, 0.2); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:bold; color:#FBBF24;">
+                                                    ${username.substring(0, 2).toUpperCase()}
+                                                </div>
+                                                <div style="display:flex; flex-direction:column;">
+                                                    <span style="font-weight:600; font-size:11px; color:#ffffff;">Retweeted (Unverified)</span>
+                                                    <span style="font-size:10px; color:#FBBF24; font-family:monospace;">@${username}</span>
+                                                </div>
+                                            </div>
+                                            <div style="margin-bottom:8px; font-size:12px; color:#cbd5e1;">${cleanText}</div>
+                                        `;
+                                    } else {
+                                        contentHtml = `
+                                            <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px; color:#FBBF24; font-size:10px; font-weight:600;">
+                                                <span>Unverified (Network)</span>
+                                            </div>
+                                            <div style="margin-bottom:8px; font-size:12px; color:#cbd5e1;">${csvText}</div>
+                                        `;
+                                    }
+                                    
+                                    card.innerHTML = contentHtml + `
+                                        <div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; font-size:11px; color:#FBBF24; font-weight:600; margin-top:8px;">
+                                            <span>View on X / Twitter</span>
+                                            <span>↗</span>
+                                        </div>
+                                    `;
+                                    applyActiveHover();
+                                }
+                            });
+                    }
+                });
+            } else {
+                listContainer.innerHTML = '<div style="color: #64748b; font-size:13px; text-align:center;">No texts available.</div>';
+            }
+            
+            document.getElementById('detail-drawer').classList.add('open');
+        }
+
+        // Fetch Data
+        async function fetchData(query = '') {
+            const loader = document.getElementById('loader');
+            loader.style.opacity = '1';
+            loader.style.pointerEvents = 'all';
+            
+            let url = query ? `${searchUrl}?q=${encodeURIComponent(query)}` : geoUrl;
+            
+            try {
+                const response = await fetch(url);
+                rawData = await response.json();
+                
+                // Timeline setup
+                if (rawData.timelineLabels && rawData.timelineLabels.length > 0) {
+                    timelineLabels = rawData.timelineLabels;
+                    isTimelineActive = true;
+                    document.getElementById('timeline-panel').style.display = 'flex';
+                    
+                    // Populate Date selects
+                    const startSelect = document.getElementById('start-date-select');
+                    const endSelect = document.getElementById('end-date-select');
+                    startSelect.innerHTML = '';
+                    endSelect.innerHTML = '';
+                    
+                    timelineLabels.forEach((label, idx) => {
+                        const optStart = document.createElement('option');
+                        optStart.value = idx;
+                        optStart.textContent = label;
+                        startSelect.appendChild(optStart);
+                        
+                        const optEnd = document.createElement('option');
+                        optEnd.value = idx;
+                        optEnd.textContent = label;
+                        endSelect.appendChild(optEnd);
+                    });
+                    
+                    dateFilterStart = 0;
+                    dateFilterEnd = timelineLabels.length - 1;
+                    startSelect.value = dateFilterStart;
+                    endSelect.value = dateFilterEnd;
+                    
+                    document.getElementById('timeline-slider').min = dateFilterStart;
+                    document.getElementById('timeline-slider').max = dateFilterEnd;
+                    timelineIndex = dateFilterEnd;
+                    document.getElementById('timeline-slider').value = timelineIndex;
+                    
+                    // Render SoundCloud waveform
+                    const densities = rawData.densities || Array(timelineLabels.length - 1).fill(0.5);
+                    renderWaveform(densities);
+                } else {
+                    isTimelineActive = false;
+                    document.getElementById('timeline-panel').style.display = 'none';
+                }
+                
+                applyFilterAndRefresh();
+                if (isTimelineActive) {
+                    updateTimelineView();
+                }
+            } catch (error) {
+                console.error("Error fetching geodata:", error);
+                document.getElementById('loader-text').textContent = "Failed to load geographic data.";
+            } finally {
+                loader.style.opacity = '0';
+                loader.style.pointerEvents = 'none';
+            }
+        }
+
+        let isHeatmapMode = false;
+        
+        function onDateFilterChange() {
+            const startVal = parseInt(document.getElementById('start-date-select').value) || 0;
+            const endVal = parseInt(document.getElementById('end-date-select').value) || 0;
+            
+            if (startVal >= endVal) {
+                // Keep order logical
+                document.getElementById('start-date-select').value = dateFilterStart;
+                document.getElementById('end-date-select').value = dateFilterEnd;
+                return;
+            }
+            
+            dateFilterStart = startVal;
+            dateFilterEnd = endVal;
+            
+            // Adjust slider range
+            const slider = document.getElementById('timeline-slider');
+            slider.min = dateFilterStart;
+            slider.max = dateFilterEnd;
+            
+            // Clamp current play index to the new date range bounds
+            if (timelineIndex < dateFilterStart || timelineIndex > dateFilterEnd) {
+                timelineIndex = dateFilterEnd;
+                slider.value = timelineIndex;
+            }
+            
+            applyFilterAndRefresh();
+            updateTimelineView();
+        }
+
+        function toggleMapMode() {
+            isHeatmapMode = !isHeatmapMode;
+            const btn = document.getElementById('toggle-mode-btn');
+            const btnText = btn.querySelector('span');
+            
+            if (isHeatmapMode) {
+                btnText.textContent = "VIEW INDIVIDUAL OPINIONS";
+                btn.style.borderColor = "rgba(239, 68, 68, 0.4)";
+                btn.style.background = "rgba(239, 68, 68, 0.08)";
+                btn.style.color = "#EF4444";
+                
+                globe
+                    .pointsData([])
+                    .hexBinPointsData(filteredPoints || []);
+            } else {
+                btnText.textContent = "VIEW 3D HEATMAP";
+                btn.style.borderColor = "rgba(0, 242, 254, 0.4)";
+                btn.style.background = "rgba(0, 242, 254, 0.08)";
+                btn.style.color = "#00F2FE";
+                
+                globe
+                    .hexBinPointsData([])
+                    .pointsData(filteredPoints || []);
+            }
+            
+            updateTimelineView();
+        }
+
+        // Update values on timeline progression
+        function updateTimelineView() {
+            if (!rawData) return;
+            
+            if (isHeatmapMode) {
+                globe
+                    .hexAltitude(d => {
+                        let sumWeight = 0;
+                        d.points.forEach(pt => {
+                            sumWeight += getInterpolatedSize(pt, timelineIndex);
+                        });
+                        return Math.min(1.5, sumWeight * 0.15);
+                    })
+                    .hexTopColor(d => {
+                        let sumStance = 0;
+                        let sumWeight = 0;
+                        d.points.forEach(pt => {
+                            const weight = getInterpolatedSize(pt, timelineIndex);
+                            const stance = getInterpolatedStanceVal(pt, timelineIndex);
+                            sumStance += stance * weight;
+                            sumWeight += weight;
+                        });
+                        const avgStance = sumWeight > 0 ? (sumStance / sumWeight) : 0.5;
+                        return getStanceColorRGB(avgStance);
+                    })
+                    .hexSideColor(d => {
+                        let sumStance = 0;
+                        let sumWeight = 0;
+                        d.points.forEach(pt => {
+                            const weight = getInterpolatedSize(pt, timelineIndex);
+                            const stance = getInterpolatedStanceVal(pt, timelineIndex);
+                            sumStance += stance * weight;
+                            sumWeight += weight;
+                        });
+                        const avgStance = sumWeight > 0 ? (sumStance / sumWeight) : 0.5;
+                        return getStanceColorRGB(avgStance, 0.5);
+                    });
+            } else {
+                globe.pointRadius(d => getInterpolatedSize(d, timelineIndex))
+                     .pointColor(d => getInterpolatedColor(d, timelineIndex))
+                     .pointAltitude(d => getInterpolatedAltitude(d, timelineIndex));
+            }
+                 
+            // Update slider date label
+            if (timelineLabels && timelineLabels.length > 0) {
+                const labelIdx = Math.min(timelineLabels.length - 1, Math.max(0, Math.floor(timelineIndex)));
+                document.getElementById('timeline-date').textContent = timelineLabels[labelIdx];
+            }
+            
+            updateTimelineStats();
+            updateWaveformColors();
+        }
+
+        function renderWaveform(densities) {
+            const container = document.getElementById('timeline-waveform');
+            container.innerHTML = '';
+            
+            const count = densities.length;
+            for (let i = 0; i < count; i++) {
+                const density = densities[i];
+                const bar = document.createElement('div');
+                bar.className = 'waveform-bar';
+                
+                const barHeight = 15 + density * 85;
+                bar.style.height = `${barHeight}%`;
+                bar.setAttribute('data-index', i);
+                
+                container.appendChild(bar);
+            }
+            updateWaveformColors();
+        }
+
+        function updateWaveformColors() {
+            const bars = document.querySelectorAll('.waveform-bar');
+            bars.forEach((bar, idx) => {
+                if (idx <= timelineIndex) {
+                    bar.classList.add('active');
+                } else {
+                    bar.classList.remove('active');
+                }
+            });
+        }
+
+        // Update stats block dynamically
+        function updateTimelineStats() {
+            if (!rawData) return;
+            
+            let totalTweets = 0;
+            let totalPro = 0;
+            let totalAnti = 0;
+            let showingPoints = 0;
+            
+            const maxIdx = (timelineLabels && timelineLabels.length > 0) ? timelineLabels.length - 1 : 19;
+            const idx = Math.min(maxIdx, Math.max(0, Math.floor(timelineIndex)));
+            
+            filteredPoints.forEach(p => {
+                let count = 0;
+                let pro = 0;
+                let anti = 0;
+                
+                if (isTimelineActive && p.countsOverTime && p.countsOverTime.length > 0) {
+                    const startCount = dateFilterStart > 0 ? p.countsOverTime[dateFilterStart - 1] : 0;
+                    const endCount = p.countsOverTime[idx];
+                    count = Math.max(0, endCount - startCount);
+                    
+                    const startPro = dateFilterStart > 0 ? p.proCountsOverTime[dateFilterStart - 1] : 0;
+                    const endPro = p.proCountsOverTime[idx];
+                    pro = Math.max(0, endPro - startPro);
+                    
+                    const startAnti = dateFilterStart > 0 ? p.antiCountsOverTime[dateFilterStart - 1] : 0;
+                    const endAnti = p.antiCountsOverTime[idx];
+                    anti = Math.max(0, endAnti - startAnti);
+                } else {
+                    count = p.count;
+                    pro = p.pro;
+                    anti = p.anti;
+                }
+                
+                if (count > 0) {
+                    showingPoints++;
+                    totalTweets += count;
+                    totalPro += pro;
+                    totalAnti += anti;
+                }
+            });
+            
+            const stats = rawData.stats || { total_tweets: 0 };
+            document.getElementById('stat-showing-points').textContent = showingPoints.toLocaleString();
+            document.getElementById('stat-showing-tweets').textContent = totalTweets.toLocaleString();
+            document.getElementById('stat-pro-tweets').textContent = totalPro.toLocaleString();
+            document.getElementById('stat-anti-tweets').textContent = totalAnti.toLocaleString();
+            document.getElementById('stat-total').textContent = (stats.total_tweets || 0).toLocaleString();
+        }
+
+        // Playback control functions
+        function togglePlay() {
+            const btn = document.getElementById('play-btn');
+            if (isPlaying) {
+                clearInterval(playInterval);
+                btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+                isPlaying = false;
+            } else {
+                btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
+                isPlaying = true;
+                
+                if (timelineIndex >= dateFilterEnd) {
+                    timelineIndex = dateFilterStart;
+                    document.getElementById('timeline-slider').value = dateFilterStart;
+                }
+                
+                playInterval = setInterval(() => {
+                    timelineIndex += 0.25;
+                    if (timelineIndex >= dateFilterEnd) {
+                        timelineIndex = dateFilterEnd;
+                        clearInterval(playInterval);
+                        btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+                        isPlaying = false;
+                    }
+                    document.getElementById('timeline-slider').value = Math.floor(timelineIndex);
+                    updateTimelineView();
+                }, 100);
+            }
+        }
+
+        function onSliderInput(value) {
+            timelineIndex = parseFloat(value);
+            if (isPlaying) {
+                togglePlay();
+            }
+            updateTimelineView();
+        }
+
+        // Apply stance filter & render
+        function applyFilterAndRefresh() {
+            if (!rawData) return;
+            
+            let points = rawData.points || [];
+            
+            if (activeFilter === 'pro') {
+                points = points.filter(p => p.pro > 0);
+            } else if (activeFilter === 'anti') {
+                points = points.filter(p => p.anti > 0);
+            }
+            
+            filteredPoints = points;
+            
+            if (isTimelineActive) {
+                updateTimelineStats();
+            } else {
+                // Non-timeline stats
+                let filteredTweetsCount = 0;
+                let filteredPro = 0;
+                let filteredAnti = 0;
+                points.forEach(p => {
+                    if (activeFilter === 'all') {
+                        filteredTweetsCount += p.count;
+                        filteredPro += p.pro;
+                        filteredAnti += p.anti;
+                    } else if (activeFilter === 'pro') {
+                        filteredTweetsCount += p.pro;
+                        filteredPro += p.pro;
+                    } else if (activeFilter === 'anti') {
+                        filteredTweetsCount += p.anti;
+                        filteredAnti += p.anti;
+                    }
+                });
+                
+                const stats = rawData.stats || { total_tweets: 0, pro_count: 0, anti_count: 0 };
+                document.getElementById('stat-showing-points').textContent = points.length.toLocaleString();
+                document.getElementById('stat-showing-tweets').textContent = filteredTweetsCount.toLocaleString();
+                document.getElementById('stat-pro-tweets').textContent = (activeFilter === 'all' ? (stats.pro_count || 0) : filteredPro).toLocaleString();
+                document.getElementById('stat-anti-tweets').textContent = (activeFilter === 'all' ? (stats.anti_count || 0) : filteredAnti).toLocaleString();
+                document.getElementById('stat-total').textContent = (stats.total_tweets || 0).toLocaleString();
+            }
+            
+            if (isHeatmapMode) {
+                globe.pointsData([]).hexBinPointsData(points);
+            } else {
+                globe.hexBinPointsData([]).pointsData(points);
+            }
+        }
+
+        // Debounce search input
+        let debounceTimer;
+        document.getElementById('search-box').addEventListener('input', (e) => {
+            clearTimeout(debounceTimer);
+            const query = e.target.value.trim();
+            debounceTimer = setTimeout(() => {
+                fetchData(query);
+            }, 400);
+        });
+
+        // Filter button listeners
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeFilter = btn.dataset.filter;
+                applyFilterAndRefresh();
+            });
+        });
+
+        // Drawer Close
+        document.getElementById('close-drawer-btn').addEventListener('click', () => {
+            document.getElementById('detail-drawer').classList.remove('open');
+        });
+
+        const cdnUrls = [
+            'https://cdn.jsdelivr.net/npm/globe.gl',
+            'https://fastly.jsdelivr.net/npm/globe.gl',
+            'https://unpkg.com/globe.gl'
+        ];
+
+        async function loadGlobeLibrary() {
+            const loaderText = document.getElementById('loader-text');
+            for (let i = 0; i < cdnUrls.length; i++) {
+                const url = cdnUrls[i];
+                console.log(`Loading globe.gl from: ${url}`);
+                try {
+                    await loadScript(url, 6000); // 6s timeout per CDN
+                    console.log(`✅ Loaded globe.gl successfully from: ${url}`);
+                    return true;
+                } catch (err) {
+                    console.warn(`⚠️ Failed to load ${url}: ${err.message}`);
+                    loaderText.textContent = `Retrying visualizer CDN (${i + 1}/${cdnUrls.length})...`;
+                }
+            }
+            throw new Error("All visualizer CDNs failed to load.");
+        }
+
+        // Start
+        window.addEventListener('load', async () => {
+            const loaderText = document.getElementById('loader-text');
+            try {
+                await loadGlobeLibrary();
+                initGlobe();
+                fetchData();
+            } catch (err) {
+                console.error("Failed to load globe.gl library:", err);
+                loaderText.innerHTML = `Error: Failed to load 3D Globe visualizer.<br><span style="font-size:12px;color:#ff4d6a;">${err.message}</span><br><br><span style="font-size:11px;color:#64748b;">Double-tap screen to open Debug Console.</span>`;
+                // Show console when failing to let developer inspect
+                const debugConsole = document.getElementById('debug-console');
+                if (debugConsole) debugConsole.style.display = 'block';
+            }
+        });
+
+    </script>
+</body>
+</html>

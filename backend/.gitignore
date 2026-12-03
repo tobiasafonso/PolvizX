@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Entorno y secretos
+.env
+
+# Datos generados en tiempo de ejecución
+uploads/
+results/
+
+# Sistema operativo
+.DS_Store
