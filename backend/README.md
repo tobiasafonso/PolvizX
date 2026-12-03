@@ -17,72 +17,31 @@ A partir de un archivo CSV de opiniones, el sistema ejecuta un **pipeline de 5 e
 
 ## Tabla de Contenidos
 
-1. [Cómo funciona el Backend (3 Diagramas)](#-cómo-funciona-el-backend-3-diagramas)
-2. [Las 5 Etapas del Pipeline](#-las-5-etapas-del-pipeline)
-3. [Estructura de Carpetas y Archivos](#-estructura-de-carpetas-y-archivos)
-4. [Formato del Paquete `StanceTree_{id}.zip`](#-formato-del-paquete-stancetree_idzip)
-5. [Formato de Entrada (CSV y `mapping_config`)](#-formato-de-entrada-csv-y-mapping_config)
-6. [Referencia de Endpoints REST y Ejemplos JSON](#-referencia-de-endpoints-rest-y-ejemplos-json)
-7. [Variables de Entorno (`config.py`)](#-variables-de-entorno-configpy)
-8. [Instalación y Ejecución](#-instalación-y-ejecución)
+1. [Cómo funciona el Backend (Diagramas)](#cómo-funciona-el-backend-diagramas)
+2. [Las 5 Etapas del Pipeline](#las-5-etapas-del-pipeline)
+3. [Estructura de Carpetas y Archivos](#estructura-de-carpetas-y-archivos)
+4. [Formato del Paquete `StanceTree_{id}.zip`](#formato-del-paquete-stancetree_idzip)
+5. [Formato de Entrada (CSV y `mapping_config`)](#formato-de-entrada-csv-y-mapping_config)
+6. [Referencia de Endpoints REST y Ejemplos JSON](#referencia-de-endpoints-rest-y-ejemplos-json)
+7. [Variables de Entorno (`config.py`)](#variables-de-entorno-configpy)
+8. [Instalación y Ejecución](#instalación-y-ejecución)
 
 ---
 
-## 🧭 Cómo funciona el Backend (3 Diagramas)
+## Cómo funciona el Backend (Diagramas)
 
-### 1. Transformación de Datos en el Pipeline (`PipelineContext`, Etapa 1 → 5)
-Muestra qué entra, qué transforma cada etapa y qué artefactos se generan al final:
+### 1. Flujo del Pipeline (`PipelineContext`, Etapa 1 → 5)
+Resumen del recorrido desde el CSV de entrada hasta el árbol empaquetado e indexado:
 
 ```mermaid
-flowchart TD
-    IN["CSV crudo en uploads/ + mapping_config"] --> S1
-
-    subgraph S1["Stage 1 - stage1_collection.py"]
-        S1A["pd.read_csv + TweetDataset.apply_mapping"]
-        S1B["Filtra full_text > 10 chars y >= 20 filas"]
-        S1C["MinHashDeduplicator (Jaccard >= 0.8)"]
-        S1A --> S1B --> S1C
-    end
-
-    S1 -->|"ctx.df, ctx.df_unique, ctx.expand_map"| S2
-
-    subgraph S2["Stage 2 - stage2_stance_detection.py"]
-        S2A["Detecta stance_col (0.0 Anti / 1.0 Neu / 2.0 Pro)"]
-        S2B["Inyecta ' Stance_Pro' y ' Stance_Anti' en df_unique"]
-        S2A --> S2B
-    end
-
-    S2 -->|"ctx.df_unique polarizado"| S3
-
-    subgraph S3["Stage 3 - stage3_topic_modeling.py (GPU)"]
-        S3A["_fit_topic_model: SBERT -> cuUMAP (384D->5D) -> cuHDBSCAN -> BERTopic"]
-        S3B["_expand_topics_to_duplicates: asigna ctx.df['Topic']"]
-        S3C["_build_polarized_hierarchy: dendrograma + Color (0.0..1.0)"]
-        S3D["_extract_leaf_arguments: op1, op2, op3 sin tokens Stance"]
-        S3E["Libera VRAM GPU (gc.collect + cuda.empty_cache)"]
-        S3F["_build_timeline: 21 percentiles, sizes y colors (0.0..1.0)"]
-        S3G["geo_service.get_geodata_response: clusters ~11 km + timeline"]
-        S3A --> S3B --> S3C --> S3D --> S3E --> S3F --> S3G
-    end
-
-    S3 -->|"hier_topics, args_rows, timeline_json_str, geodata_res"| S4
-
-    subgraph S4["Stage 4 - stage4_argument_synthesis.py"]
-        S4A["Si Ollama activo: sintetiza argument_gemma de cada hoja"]
-    end
-
-    S4 -->|"args_rows con argument_gemma"| S5
-
-    subgraph S5["Stage 5 - stage5_tree_construction.py"]
-        S5A["_synthesize_branch_arguments: síntesis bottom-up de ramas"]
-        S5B["Empaqueta los 6 archivos en StanceTree_{id8}.zip"]
-        S5C["es_service.index_tweets (excluye Topic -1)"]
-        S5A --> S5B --> S5C
-    end
-
-    S5 --> OUT1[("results/{user_id}/StanceTree_{id8}.zip")]
-    S5 --> OUT2[("Elasticsearch: stancetrees_{user}_{file}")]
-    S5 -.->|"finally en orchestrator.py"| DEL["Borra CSV temporal de uploads/"]
+flowchart LR
+    CSV["CSV + mapping"] --> S1["1. Collection (MinHash LSH)"]
+    S1 --> S2["2. Stance (Pro / Anti)"]
+    S2 --> S3["3. Topic Modeling (GPU + Timeline + Geo)"]
+    S3 --> S4["4. Argument Synthesis (LLM hojas)"]
+    S4 --> S5["5. Tree Construction (LLM ramas + ZIP)"]
+    S5 --> ZIP[("StanceTree.zip")]
+    S5 --> ES[("Elasticsearch")]
 ```
 
 ---
@@ -182,7 +141,7 @@ flowchart LR
 
 ---
 
-## 🧪 Las 5 Etapas del Pipeline
+## Las 5 Etapas del Pipeline
 
 El procesamiento corre en segundo plano coordinado por [`PipelineOrchestrator`](./pipeline/orchestrator.py) (protegido con un `threading.Lock` para evitar colisiones de VRAM cuando llegan dos datasets a la vez) pasando una instancia compartida de [`PipelineContext`](./pipeline/context.py):
 
@@ -198,7 +157,7 @@ El procesamiento corre en segundo plano coordinado por [`PipelineOrchestrator`](
 
 ---
 
-## 📁 Estructura de Carpetas y Archivos
+## Estructura de Carpetas y Archivos
 
 ```text
 backend/
@@ -208,7 +167,7 @@ backend/
 ├── Dockerfile                       # Imagen GPU (PyTorch CUDA 12.4 + RAPIDS cuML)
 ├── .env.example                     # Plantilla de variables de entorno
 │
-├── pipeline/                        # Motor científico modular de 5 etapas
+├── pipeline/                        # Motor modular de 5 etapas
 │   ├── context.py                   # PipelineContext: estado compartido en memoria
 │   ├── orchestrator.py              # PipelineOrchestrator, JOBS, lock GPU y cleanup
 │   ├── stage1_collection.py         # Etapa 1: Ingesta CSV y deduplicación MinHash
@@ -248,7 +207,7 @@ backend/
 
 ---
 
-## 📦 Formato del Paquete `StanceTree_{id}.zip`
+## Formato del Paquete `StanceTree_{id}.zip`
 
 Cada árbol procesado se guarda como un único archivo autocontenido con **6 artefactos canónicos**, leídos en memoria por [`StanceTreeArchive`](./models/archive.py):
 
@@ -263,7 +222,7 @@ Cada árbol procesado se guarda como un único archivo autocontenido con **6 art
 
 ---
 
-## 📄 Formato de Entrada (CSV y `mapping_config`)
+## Formato de Entrada (CSV y `mapping_config`)
 
 ### Ejemplo de CSV de entrada
 El backend detecta columnas automáticamente por nombres comunes (`full_text`/`text`/`document`, `stance_t`/`stance`, `latitude`/`lat`, `longitude`/`lon`/`lng`, `tweet_id`/`id`, `created_at`/`date`), o bien usando un `mapping_config` explícito:
@@ -296,7 +255,7 @@ tweet_id,full_text,stance_t,latitude,longitude,created_at
 
 ---
 
-## 🌐 Referencia de Endpoints REST y Ejemplos JSON
+## Referencia de Endpoints REST y Ejemplos JSON
 
 Documentación interactiva Swagger disponible al levantar el servidor en `http://localhost:8000/docs`.
 
@@ -398,7 +357,7 @@ Documentación interactiva Swagger disponible al levantar el servidor en `http:/
 
 ---
 
-## ⚙️ Variables de Entorno (`config.py`)
+## Variables de Entorno (`config.py`)
 
 Copiá [`.env.example`](./.env.example) a `.env` para personalizar el entorno del servidor sin editar código:
 
@@ -416,15 +375,9 @@ Copiá [`.env.example`](./.env.example) a `.env` para personalizar el entorno de
 
 ---
 
-## 🚀 Instalación y Ejecución
+## Instalación y Ejecución
 
-### Requisitos de Hardware (Servidor Linux con GPU)
-* **SO:** Linux x86_64 (requerido por NVIDIA RAPIDS `cuML`).
-* **GPU:** NVIDIA con CUDA (8 GB VRAM mínimo; 12–16 GB+ recomendado).
-* **RAM:** 16–32 GB.
-* **Servicios externos:** Elasticsearch 8.x y Ollama (opcional: si Ollama está apagado, Stage 4 y Stage 5 se saltan la síntesis sin fallar).
-
-### Opción 1: Docker + GPU NVIDIA (Recomendado)
+### Opción 1: Docker + GPU NVIDIA
 ```bash
 cd backend
 docker build -t polvizx-backend .
