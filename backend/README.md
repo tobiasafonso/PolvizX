@@ -141,6 +141,215 @@ flowchart LR
 
 ---
 
+### 4. Diagrama de Clases y Objetos Completo (UML)
+Vista completa de las clases del backend, sus atributos principales, métodos y relaciones:
+
+```mermaid
+classDiagram
+    direction TB
+
+    class Settings {
+        +str HOST
+        +int PORT
+        +str ES_HOST
+        +bool ES_ENABLED
+        +str LLM_PROVIDER
+        +str OLLAMA_HOST
+        +str OLLAMA_MODEL
+        +str UPLOAD_DIR
+        +str RESULTS_DIR
+        +str PUBLIC_DIR
+        +str TEMPLATES_DIR
+    }
+
+    class TopicPipelineService {
+        -PipelineOrchestrator orchestrator
+        +process_dataset(task_id, file_path, user_id, stage)
+        +get_job_status(task_id) Dict
+    }
+
+    class PipelineOrchestrator {
+        -Lock _gpu_lock
+        -Stage1OpinionCollection stage1
+        -Stage2StanceDetection stage2
+        -Stage3TopicModeling stage3
+        -Stage4ArgumentSynthesis stage4
+        -Stage5TreeConstruction stage5
+        +run(task_id, file_path, user_id, stage)
+        +get_job_status(task_id) Dict
+    }
+
+    class PipelineContext {
+        +str task_id
+        +str user_id
+        +str file_path
+        +DataFrame df
+        +DataFrame df_unique
+        +Dict expand_map
+        +bool is_twitter
+        +str stance_col
+        +DataFrame hier_topics
+        +List args_rows
+        +str timeline_json_str
+        +Dict geodata_res
+        +str final_path
+        +update_status(progress, message)
+    }
+
+    class Stage1OpinionCollection {
+        -MinHashDeduplicator deduplicator
+        +execute(ctx) PipelineContext
+    }
+
+    class Stage2StanceDetection {
+        +execute(ctx) PipelineContext
+    }
+
+    class Stage3TopicModeling {
+        +execute(ctx) PipelineContext
+        -_fit_topic_model(ctx, docs)
+        -_expand_topics_to_duplicates(ctx)
+        -_build_polarized_hierarchy(ctx, model, docs, map)
+        -_extract_leaf_arguments(model, map)
+        -_build_timeline(ctx) str
+    }
+
+    class Stage4ArgumentSynthesis {
+        -LLMService llm
+        +execute(ctx) PipelineContext
+    }
+
+    class Stage5TreeConstruction {
+        -LLMService llm
+        +execute(ctx) PipelineContext
+        -_synthesize_branch_arguments(ctx)
+    }
+
+    class MinHashDeduplicator {
+        +float threshold
+        +int num_perm
+        +int k
+        +get_shingles(text) Set
+        +deduplicate(df, text_col) Tuple
+    }
+
+    class TimelineEngine {
+        +compute_bins(valid_timestamps, num_bins) Tuple
+    }
+
+    class LLMService {
+        +str provider
+        +str ollama_host
+        +str ollama_model
+        +is_available() bool
+        +load()
+        +call(instruction, max_tokens) str
+    }
+
+    class ElasticsearchService {
+        +str host
+        +Elasticsearch client
+        +bool is_available
+        +get_index_name(user_id, filename) str
+        +index_tweets(user_id, filename, df)
+        +search_topic_ids(user_id, filename, query) Dict
+        +copy_index(src_user, dst_user, filename)
+        +rename_index(user_id, old_name, new_name)
+        +delete_index(user_id, filename)
+    }
+
+    class TreeLayoutService {
+        +get_descendant_leaves(nodes_data, root_id) List
+        +get_tidy_layout(graph, root_id, nodes_data) Dict
+        +process_visual_data(zip_path) Dict
+        +process_hierarchy(zip_path, node_id, levels) Dict
+        +process_node_items(zip_path, node_id) Dict
+        +process_node_details(zip_path, node_id) Dict
+    }
+
+    class GeoDataService {
+        +str templates_dir
+        +load_geodata_from_zip(zip_path) DataFrame
+        +get_geodata_response(df, zip_path) Dict
+        +get_geodata_search_response(user_id, filename, df, query) Dict
+        +render_globe_html(user_id, filename, is_public) str
+    }
+
+    class TreeRepository {
+        +str results_dir
+        +str public_dir
+        +get_user_dir(user_id) str
+        +get_tree_path(user_id, filename) str
+        +list_user_trees(user_id) List
+        +list_public_trees() List
+        +publish_tree(user_id, filename) str
+        +unpublish_tree(user_id, filename) bool
+        +rename_tree(user_id, old_name, new_name) str
+    }
+
+    class StanceTreeArchive {
+        +str zip_path
+        +get_hierarchy_df() DataFrame
+        +get_arguments_df() DataFrame
+        +get_dataset_df() DataFrame
+        +get_metadata() Dict
+        +get_timeline() Dict
+        +get_geodata() Dict
+    }
+
+    class TweetDataset {
+        +DataFrame df
+        +apply_mapping(mapping_config) bool
+        +get_valid_geo_df() DataFrame
+        +extract_timestamps(is_twitter) ndarray
+        +text_col() str
+        +stance_col() str
+        +topic_col() str
+        +geo_cols() Tuple
+    }
+
+    %% Composición del Pipeline
+    TopicPipelineService *-- PipelineOrchestrator
+    PipelineOrchestrator *-- Stage1OpinionCollection
+    PipelineOrchestrator *-- Stage2StanceDetection
+    PipelineOrchestrator *-- Stage3TopicModeling
+    PipelineOrchestrator *-- Stage4ArgumentSynthesis
+    PipelineOrchestrator *-- Stage5TreeConstruction
+    PipelineOrchestrator ..> PipelineContext : crea y pasa
+    PipelineOrchestrator ..> StanceTreeArchive : lee en stage 3
+
+    %% Dependencias de las Etapas
+    Stage1OpinionCollection *-- MinHashDeduplicator
+    Stage1OpinionCollection ..> TweetDataset
+    Stage2StanceDetection ..> TweetDataset
+    Stage3TopicModeling ..> TweetDataset
+    Stage3TopicModeling ..> TimelineEngine
+    Stage3TopicModeling ..> TreeLayoutService
+    Stage3TopicModeling ..> GeoDataService
+    Stage4ArgumentSynthesis *-- LLMService
+    Stage5TreeConstruction *-- LLMService
+    Stage5TreeConstruction ..> TreeRepository
+    Stage5TreeConstruction ..> ElasticsearchService
+
+    %% Dependencias de Servicios y Persistencia
+    TreeLayoutService ..> StanceTreeArchive
+    TreeLayoutService ..> TweetDataset
+    GeoDataService ..> StanceTreeArchive
+    GeoDataService ..> TweetDataset
+    GeoDataService ..> TimelineEngine
+    GeoDataService ..> ElasticsearchService
+    ElasticsearchService ..> TweetDataset
+    TreeRepository ..> ElasticsearchService
+
+    %% Configuración
+    TreeRepository ..> Settings
+    GeoDataService ..> Settings
+    ElasticsearchService ..> Settings
+    LLMService ..> Settings
+```
+
+---
+
 ## Las 5 Etapas del Pipeline
 
 El procesamiento corre en segundo plano coordinado por [`PipelineOrchestrator`](./pipeline/orchestrator.py) (protegido con un `threading.Lock` para evitar colisiones de VRAM cuando llegan dos datasets a la vez) pasando una instancia compartida de [`PipelineContext`](./pipeline/context.py):
