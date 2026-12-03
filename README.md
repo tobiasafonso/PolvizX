@@ -2,7 +2,17 @@
 
 **PolvizX** es una plataforma multiplataforma de analítica visual para explorar y analizar la polarización de opiniones en redes sociales y medios digitales mediante **Árboles de Posturas (*Stance Trees*)**.
 
-El proyecto es la evolución multiplataforma de **POLVIZ**, desarrollado en el marco de la línea de investigación en minería de argumentos, polarización y analítica visual del **ICIC (Instituto de Ciencias e Ingeniería de la Computación, UNS–CONICET)** y el Departamento de Ciencias e Ingeniería de la Computación de la **Universidad Nacional del Sur (UNS)**, Bahía Blanca, Argentina.
+El proyecto es la evolución multiplataforma de **POLVIZ**, desarrollado en el **ICIC (Instituto de Ciencias e Ingeniería de la Computación, CONICET–UNS)** y el Departamento de Ciencias e Ingeniería de la Computación de la **Universidad Nacional del Sur (UNS)**, Bahía Blanca, Argentina.
+
+---
+
+## Financiamiento y Reconocimiento
+
+Este proyecto cuenta con el financiamiento de **Google** a través del programa internacional **Google Academic Research Award (GARA)** (*Society-Centered AI*), en el marco del proyecto de investigación:
+
+> ***“Empowering Inclusive E-Deliberation by Harnessing Collective Wisdom and Minority Perspectives”***  
+> *(Empoderando la Deliberación Electrónica Inclusiva Aprovechando la Sabiduría Colectiva y las Perspectivas de las Minorías)*  
+> Dirigido por **Ana Maguitman** y **Carlos Chesñevar** (ICIC, CONICET–UNS).
 
 ---
 
