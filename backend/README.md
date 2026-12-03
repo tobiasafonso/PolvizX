@@ -2,9 +2,13 @@
 
 Backend modular en **Python / FastAPI** para construir, almacenar, buscar y visualizar **Árboles de Posturas (*Stance Trees*)** a partir de colecciones de opiniones o tweets.
 
-A partir de un archivo CSV de opiniones, el sistema ejecuta un **pipeline científico de 5 etapas** que combina:
+A partir de un archivo CSV de opiniones, el sistema ejecuta un **pipeline de 5 etapas** que combina:
 * **MinHash LSH** para deduplicación léxica rápida.
-* **SBERT + RAPIDS cuML (`cuUMAP` / `cuHDBSCAN`) + BERTopic** en GPU NVIDIA para modelado temático jerárquico polarizado.
+* **SBERT + RAPIDS cuML (`cuUMAP` / `cuHDBSCAN`) + BERTopic en GPU NVIDIA** para descubrir y jerarquizar los temas del debate:
+  * **SBERT (`SentenceTransformer`)** convierte cada opinión en un vector numérico de 384 dimensiones que captura su significado semántico.
+  * **`cuUMAP` (RAPIDS cuML)** reduce esos vectores de 384 a 5 dimensiones preservando vecindarios semánticos, evitando la maldición de la dimensionalidad.
+  * **`cuHDBSCAN` (RAPIDS cuML)** agrupa los vectores cercanos en clusters por densidad y separa como ruido (`Topic = -1`) las opiniones aisladas.
+  * **BERTopic** nombra cada cluster con sus palabras clave más representativas y los une progresivamente en un árbol jerárquico (dendrograma) polarizado por postura.
 * **Ollama (Gemma)** para síntesis argumental de tópicos hoja y síntesis global *bottom-up* de ramas internas.
 * **TimelineEngine** (21 percentiles + densidad temporal) y **GeoDataService** (clustering geoespacial ~11 km + globo 3D WebGL).
 * **Elasticsearch** para búsqueda textual instantánea sobre los tópicos y el globo 3D.
