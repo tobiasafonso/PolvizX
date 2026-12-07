@@ -29,7 +29,7 @@ object CsvDatasetParser {
     private const val MAX_SAMPLE_ROWS = 300
     private const val MAX_UNIQUE_PER_COLUMN = 20
 
-    // Parsea hasta MAX_SAMPLE_ROWS filas respetando comillas RFC-4180 y extrae muestras unicas
+    // Parsea hasta MAX_SAMPLE_ROWS filas respetando comillas y extrae muestras unicas
     fun parseHeadersAndSamples(fileName: String, fileBytes: ByteArray): CsvConfig {
         val rows = readCsvRows(fileBytes.decodeToString(), MAX_SAMPLE_ROWS)
         if (rows.isEmpty()) return CsvConfig(fileName, fileBytes, emptyList(), emptyMap())

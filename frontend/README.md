@@ -407,7 +407,7 @@ classDiagram
 | Capa | Paquetes | Qué hace |
 | :--- | :--- | :--- |
 | **1. Vista (`ui/`)** | `ui/theme`, `ui/components`, `ui/screens/*` | Dibuja pantallas, Canvas 2D, paneles de control, reproductor de timeline, minimapa, Treemap y diálogos. Nunca hace peticiones HTTP directas. |
-| **2. Lógica (`state/` + `domain/`)** | `state/`, `domain/tree`, `domain/csv`, `domain/treemap` | `state/` agrupa pares `State + Controller` que reaccionan a las acciones del usuario; `domain/` contiene algoritmos puros testeables sin red ni UI (topología, timeline, colores de postura/heatmap, parser CSV RFC-4180, layout Treemap). |
+| **2. Lógica (`state/` + `domain/`)** | `state/`, `domain/tree`, `domain/csv`, `domain/treemap` | `state/` agrupa pares `State + Controller` que reaccionan a las acciones del usuario; `domain/` contiene algoritmos puros testeables sin red ni UI (topología, timeline, colores de postura/heatmap, parser CSV, layout Treemap). |
 | **3. Datos (`data/` + `shared/`)** | `data/model`, `data/repository`, `data/auth`, `shared/` | Contratos e implementaciones Ktor hacia el backend FastAPI (`HttpTreeRepository`), verificación oEmbed de X/Twitter con semáforo de 3 permisos y backoff exponencial (`HttpTweetOEmbedService`), adaptadores de autenticación y DTOs `@Serializable`. |
 
 ---
@@ -471,7 +471,7 @@ frontend/
     │   │   │   ├── TreeGraphAnalyzer.kt     # Topología, ancestros, ramas principales y niveles
     │   │   │   ├── TimelineEvaluator.kt     # Crecimiento, animación, postura temporal y heatmap
     │   │   │   └── StanceColorMapper.kt     # Colores Pro/Neutral/Anti y escala de mapa de calor
-    │   │   ├── csv/CsvDatasetParser.kt      # Parser CSV RFC-4180, autodetección e inferencia
+    │   │   ├── csv/CsvDatasetParser.kt      # Parser CSV, autodetección e inferencia
     │   │   └── treemap/TreemapEngine.kt     # Jerarquía ponderada y subdivisión 2D
     │   ├── state/                           # 7 controladores + estados observables Compose
     │   │   ├── AppNavigationController.kt
