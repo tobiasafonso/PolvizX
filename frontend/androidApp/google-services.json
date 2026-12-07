@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "500582503704",
+    "project_id": "stancetrees",
+    "storage_bucket": "stancetrees.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:500582503704:android:38067ae3e3d5d6886a7a6d",
+        "android_client_info": {
+          "package_name": "com.example.stancetrees"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "500582503704-elp2qnnm29d21bcq7vu4glu8v3vir824.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD7a3dwepPEgNAKi1LFedMDH37m6_I5DrQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "500582503704-elp2qnnm29d21bcq7vu4glu8v3vir824.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "500582503704-09nf5u28ku6rg54dvgdj3gj6g1u1q0ke.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.stancetrees"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

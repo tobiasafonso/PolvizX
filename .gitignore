@@ -6,13 +6,34 @@ Thumbs.db
 .env
 .venv/
 venv/
+local.properties
+polviz.properties
 
-# Python
+# Python (backend)
 __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
-
-# Datos generados en runtime
 backend/uploads/
 backend/results/
+
+# Kotlin / Gradle / Android / iOS (frontend)
+*.iml
+.idea/
+.gradle/
+.kotlin/
+**/build/
+!**/src/**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+hs_err_pid*.log
+node_modules/
+frontend/iosApp/Pods/
+xcuserdata/
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+**/xcshareddata/WorkspaceSettings.xcsettings

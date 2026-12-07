@@ -10,8 +10,8 @@ El proyecto es la evolución multiplataforma de **POLVIZ**, desarrollado en el *
 
 A partir de un conjunto de opiniones o tweets sobre un tema de debate, **PolvizX** construye un árbol jerárquico polarizado donde cada rama y cada hoja sintetizan argumentos y posturas:
 
-* **Pipeline de 5 etapas:** recolección y deduplicación (`MinHash LSH`) → detección/polarización de posturas → modelado temático jerárquico en GPU (`SBERT` + `RAPIDS cuML` + `BERTopic`) → síntesis argumental con LLM (`Gemma` vía Ollama) → construcción global del árbol.
-* **Exploración interactiva:** árbol 2D polarizado, evolución temporal en 21 cortes (*timeline* animado), globo geoespacial 3D (WebGL/Three.js), búsqueda textual instantánea (`Elasticsearch`) y catálogo comunitario de árboles públicos.
+* **Pipeline de 5 etapas:** recolección y deduplicación (`MinHash LSH`) -> detección/polarización de posturas -> modelado temático jerárquico en GPU (`SBERT` + `RAPIDS cuML` + `BERTopic`) -> síntesis argumental con LLM (`Gemma` vía Ollama) -> construcción global del árbol.
+* **Exploración interactiva multiplataforma:** árbol 2D polarizado, evolución temporal en 21 cortes (*timeline* animado + mapa de calor), globo geoespacial 3D (WebGL/Three.js), vista jerárquica por nodos y Treemap, búsqueda textual instantánea (`Elasticsearch`), verificación en vivo de tweets vía oEmbed y catálogo comunitario de árboles públicos.
 
 ---
 
@@ -19,13 +19,14 @@ A partir de un conjunto de opiniones o tweets sobre un tema de debate, **PolvizX
 
 | Módulo | Stack | Estado | Documentación |
 | :--- | :--- | :---: | :--- |
-| **[`backend/`](./backend/)** | Python, FastAPI, BERTopic, RAPIDS cuML (GPU), Ollama (Gemma), Elasticsearch, Three.js | Disponible | **[Ver documentación completa del Backend →](./backend/README.md)** |
-| **`frontend/`** *(próximamente)* | Kotlin Multiplatform / Compose Multiplatform (Android, iOS, Desktop, Web) | En integración | Se incorporará próximamente en este mismo repositorio |
+| **[`backend/`](./backend/)** | Python, FastAPI, BERTopic, RAPIDS cuML (GPU), Ollama (Gemma), Elasticsearch, Three.js | Disponible | **[Ver documentación completa del Backend](./backend/README.md)** |
+| **[`frontend/`](./frontend/)** | Kotlin Multiplatform, Compose Multiplatform, Ktor, Firebase Auth (Android, iOS, Desktop, Web) | Disponible | **[Ver documentación completa del Frontend](./frontend/README.md)** |
 
 ---
 
-## Inicio Rápido (Backend)
+## Inicio Rápido
 
+### 1. Backend
 ```bash
 cd backend
 cp .env.example .env
@@ -33,4 +34,11 @@ pip install --extra-index-url=https://pypi.nvidia.com cuml-cu12 -r requirements.
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Para ver los diagramas de arquitectura, el flujo de las 5 etapas, ejemplos de CSV/JSON, endpoints REST y despliegue con Docker + GPU, consultá **[`backend/README.md`](./backend/README.md)**.
+### 2. Frontend (Desktop JVM)
+```bash
+cd frontend
+cp polviz.properties.example polviz.properties
+./gradlew :composeApp:run
+```
+
+Para ver los diagramas de arquitectura, flujos, configuración por plataforma y despliegue con Docker + GPU, consultá **[`backend/README.md`](./backend/README.md)** y **[`frontend/README.md`](./frontend/README.md)**.
