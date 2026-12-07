@@ -16,8 +16,7 @@ La aplicación se conecta al [Backend FastAPI](../backend/README.md) para:
 2. [Arquitectura en 3 Capas](#arquitectura-en-3-capas)
 3. [Soporte Multiplataforma (`expect` / `actual`)](#soporte-multiplataforma-expect--actual)
 4. [Estructura de Carpetas y Archivos](#estructura-de-carpetas-y-archivos)
-5. [Configuración (`polviz.properties` y URL del Backend)](#configuración-polvizproperties-y-url-del-backend)
-6. [Compilación, Tests y Ejecución](#compilación-tests-y-ejecución)
+5. [Compilación, Tests y Ejecución](#compilación-tests-y-ejecución)
 
 ---
 
@@ -492,25 +491,6 @@ frontend/
     ├── jvmMain/                             # actual Desktop (JVM)
     └── jsMain/ + webMain/                   # actual Web (JS)
 ```
-
----
-
-## Configuración (`polviz.properties` y URL del Backend)
-
-### Desktop (JVM)
-Copiá [`polviz.properties.example`](./polviz.properties.example) a `polviz.properties` en la carpeta `frontend/` (está incluido en `.gitignore` para no subir credenciales) o definí las variables de entorno equivalentes:
-
-| Clave | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
-| `POLVIZ_API_URL` | `http://127.0.0.1:8000` | URL base del backend FastAPI. |
-| `FIREBASE_API_KEY` | — | Web API Key del proyecto Firebase (login por email en Desktop). |
-| `GOOGLE_CLIENT_ID` | — | OAuth Client ID para Google Sign-In en escritorio. |
-| `GOOGLE_CLIENT_SECRET` | — | OAuth Client Secret para Google Sign-In en escritorio. |
-
-### Android, iOS y Web
-* **Android:** asegurá `androidApp/google-services.json` y ajustá la URL del servidor en `composeApp/src/androidMain/.../config/ApiConfig.android.kt` (`10.0.2.2:8000` para emulador local o la IP de tu servidor).
-* **iOS:** configurá `iosApp/GoogleService-Info.plist` y ejecutá `pod install` dentro de `iosApp/`.
-* **Web (JS):** ajusta la URL del servidor en `composeApp/src/jsMain/.../config/ApiConfig.js.kt`.
 
 ---
 
