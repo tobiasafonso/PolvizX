@@ -33,12 +33,18 @@ class StanceDetectionService:
         target_per_class: Optional[int] = None,
         max_llm_samples: Optional[int] = None,
         setfit_model_name: Optional[str] = None,
+        num_iterations: int = 10,
+        num_epochs: int = 1,
+        batch_size: int = 16,
         seed: int = 42,
     ):
         self.llm = llm_service or LLMService()
         self.target_per_class = target_per_class or settings.STANCE_TARGET_PER_CLASS
         self.max_llm_samples = max_llm_samples or settings.STANCE_MAX_LLM_SAMPLES
         self.setfit_model_name = setfit_model_name or settings.STANCE_SETFIT_MODEL
+        self.num_iterations = num_iterations
+        self.num_epochs = num_epochs
+        self.batch_size = batch_size
         self.seed = seed
 
     def build_prompt(self, text: str, target: str) -> str:
@@ -173,9 +179,9 @@ class StanceDetectionService:
 
             try:
                 args = TrainingArguments(
-                    batch_size=16,
-                    num_epochs=1,
-                    num_iterations=10,
+                    batch_size=self.batch_size,
+                    num_epochs=self.num_epochs,
+                    num_iterations=self.num_iterations,
                     eval_strategy="no",
                     save_strategy="no",
                     report_to="none",
@@ -183,9 +189,9 @@ class StanceDetectionService:
                 )
             except TypeError:
                 args = TrainingArguments(
-                    batch_size=16,
-                    num_epochs=1,
-                    num_iterations=10,
+                    batch_size=self.batch_size,
+                    num_epochs=self.num_epochs,
+                    num_iterations=self.num_iterations,
                     evaluation_strategy="no",
                     save_strategy="no",
                 )

@@ -228,6 +228,61 @@ class TestStanceDetectionService(unittest.TestCase):
         self.assertTrue(out.df_unique.loc[1, "full_text"].endswith(" Stance_Anti"))
         self.assertFalse(out.df.loc[0, "full_text"].endswith(" Stance_Pro"))
 
+    def test_evaluate_stance_script_metrics_and_oracle_mode(self):
+        import tempfile
+        from tests.evaluate_stance import (
+            compute_classification_metrics,
+            evaluate_stance_pipeline,
+            load_labeled_dataset,
+        )
+
+        # Creamos un CSV temporal con etiquetas reales de texto ("favor" / "contra")
+        rows = (
+            [("Opinion positiva numero " + str(i) + " tag_pro", "favor") for i in range(25)]
+            + [("Opinion negativa numero " + str(i) + " tag_anti", "contra") for i in range(25)]
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as tmp:
+            pd.DataFrame(rows, columns=["comentario", "postura"]).to_csv(tmp.name, index=False)
+            tmp_path = tmp.name
+
+        try:
+            texts, y_true = load_labeled_dataset(
+                tmp_path,
+                text_col="comentario",
+                stance_col="postura",
+                pro_values=["favor"],
+                anti_values=["contra"],
+            )
+            self.assertEqual(len(texts), 50)
+            self.assertEqual(y_true[:25], [STANCE_PRO] * 25)
+            self.assertEqual(y_true[25:], [STANCE_ANTI] * 25)
+
+            svc = StanceDetectionService(llm_service=FakeLLMService(), target_per_class=10, max_llm_samples=35, seed=42)
+            svc._train_and_predict_student = lambda tr_x, tr_y, rem_x: [
+                STANCE_PRO if "tag_pro" in t else STANCE_ANTI for t in rem_x
+            ]
+
+            report, preds_df = evaluate_stance_pipeline(
+                texts=texts,
+                true_stances=y_true,
+                target="Energia",
+                service=svc,
+                oracle_teacher=True,
+                verbose=False,
+            )
+
+            self.assertEqual(report["overall_metrics"]["accuracy"], 1.0)
+            self.assertEqual(report["overall_metrics"]["macro_f1"], 1.0)
+            self.assertEqual(report["student_unseen_metrics"]["accuracy"], 1.0)
+            self.assertGreater(report["config"]["student_predicted_count"], 0)
+            self.assertEqual(len(preds_df), 50)
+
+            # Verificamos calculo de metricas con un error deliberado
+            m = compute_classification_metrics([STANCE_PRO, STANCE_ANTI], [STANCE_PRO, STANCE_PRO])
+            self.assertEqual(m["accuracy"], 0.5)
+        finally:
+            os.remove(tmp_path)
+
 
 if __name__ == "__main__":
     unittest.main()

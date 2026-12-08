@@ -426,8 +426,12 @@ backend/
 ├── repositories/
 │   └── tree_repository.py           # Gestión de .zip en results/ sincronizada con ES
 │
-└── templates/
-    └── globe.html                   # Interfaz 3D interactiva del globo (Three.js / WebGL)
+├── templates/
+│   └── globe.html                   # Interfaz 3D interactiva del globo (Three.js / WebGL)
+│
+└── tests/
+    ├── test_stance_detection.py     # Tests unitarios del flujo Teacher-Student y Stage 2
+    └── evaluate_stance.py           # CLI parametrizable de accuracy, Macro-F1 y matriz de confusión
 ```
 
 ---
