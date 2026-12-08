@@ -41,6 +41,7 @@ class StageSelectorState {
     var selectedLatCol by mutableStateOf<String?>(null)
     var selectedLonCol by mutableStateOf<String?>(null)
     val stanceValuesMap = mutableStateMapOf<String, String>()
+    var stanceTarget by mutableStateOf("")
     var isTwitterDataset by mutableStateOf(false)
     var selectedTweetIdCol by mutableStateOf<String?>(null)
 }
@@ -53,14 +54,17 @@ class StageSelectorController(
     private val onProcessingStarted: (String) -> Unit
 ) {
     // Analiza encabezados del CSV seleccionado y preconfigura los mapeos sugeridos
-    fun prepareCsvMapping(fileName: String, fileBytes: ByteArray) {
+    fun prepareCsvMapping(fileName: String, fileBytes: ByteArray, forceAutoStance: Boolean = false) {
         val config = CsvDatasetParser.parseHeadersAndSamples(fileName, fileBytes)
         val detected = CsvDatasetParser.detectDefaultColumns(config)
 
         state.stanceValuesMap.clear()
-        state.stanceValuesMap.putAll(detected.inferredStances)
+        if (!forceAutoStance) {
+            state.stanceValuesMap.putAll(detected.inferredStances)
+        }
         state.selectedTextCol = detected.textColumn
-        state.selectedStanceCol = detected.stanceColumn
+        state.selectedStanceCol = if (forceAutoStance) null else detected.stanceColumn
+        state.stanceTarget = ""
         state.selectedLatCol = detected.latitudeColumn
         state.selectedLonCol = detected.longitudeColumn
         state.selectedTweetIdCol = detected.tweetIdColumn
@@ -80,6 +84,11 @@ class StageSelectorController(
     fun confirmCsvMapping(config: CsvConfig) {
         val proValues = state.stanceValuesMap.filterValues { it == "Pro" }.keys.toList()
         val antiValues = state.stanceValuesMap.filterValues { it == "Anti" }.keys.toList()
+        val resolvedTarget = if (state.selectedStanceCol == null) {
+            state.stanceTarget.trim().ifEmpty { null }
+        } else {
+            null
+        }
         val mappingConfig = CsvMappingConfig(
             textColumn = state.selectedTextCol,
             stanceColumn = state.selectedStanceCol,
@@ -88,10 +97,12 @@ class StageSelectorController(
             proValues = proValues,
             antiValues = antiValues,
             isTwitterDataset = state.isTwitterDataset,
-            tweetIdColumn = if (state.isTwitterDataset) state.selectedTweetIdCol else null
+            tweetIdColumn = if (state.isTwitterDataset) state.selectedTweetIdCol else null,
+            stanceTarget = resolvedTarget
         )
+        val targetStage = if (resolvedTarget != null) 1 else 2
         state.parsedCsvConfig = null
-        processFile(config.fileBytes, config.fileName, stage = 2, columnMapping = mappingConfig)
+        processFile(config.fileBytes, config.fileName, stage = targetStage, columnMapping = mappingConfig)
     }
 
     fun processFile(
@@ -124,6 +135,7 @@ class StageSelectorController(
     }
 
     private fun stageUploadMessage(stage: Int): String = when (stage) {
+        1 -> "Uploading dataset for stance detection..."
         2 -> "Uploading raw dataset..."
         3 -> "Uploading pre-calculated topics..."
         4 -> "Importing final tree..."

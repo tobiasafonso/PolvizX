@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "gemma:2b")
     LLAMA_CPP_MODEL_PATH: str = os.getenv("LLAMA_CPP_MODEL_PATH", "")
 
+    # Deteccion automatica de postura (Etapa 2: Teacher LLM + Student SetFit)
+    STANCE_TARGET_PER_CLASS: int = int(os.getenv("STANCE_TARGET_PER_CLASS", "150"))
+    STANCE_MAX_LLM_SAMPLES: int = int(os.getenv("STANCE_MAX_LLM_SAMPLES", "1500"))
+    STANCE_SETFIT_MODEL: str = os.getenv(
+        "STANCE_SETFIT_MODEL",
+        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    )
+
     # Directorios de datos
     BASE_DIR: str = os.path.dirname(os.path.abspath(__file__))
     UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", os.path.join(BASE_DIR, "uploads"))

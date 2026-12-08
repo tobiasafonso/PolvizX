@@ -91,7 +91,8 @@ data class CsvMappingConfig(
     val proValues: List<String> = emptyList(),
     val antiValues: List<String> = emptyList(),
     val isTwitterDataset: Boolean = false,
-    val tweetIdColumn: String? = null
+    val tweetIdColumn: String? = null,
+    val stanceTarget: String? = null
 )
 
 @Serializable

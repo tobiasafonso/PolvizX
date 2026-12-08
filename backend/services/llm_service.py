@@ -62,8 +62,8 @@ class LLMService:
             return ["<end_of_turn>"]
         return ["[/INST]"]
 
-    # Para hacer consultas al LLM, le pasamos el prompt (opiniones en Stage 4 o sub-argumentos en Stage 5) y obtenemos la sintesis
-    def call(self, instruction: str, max_tokens: int = 100) -> str:
+    # Para hacer consultas al LLM, le pasamos el prompt (Stage 2, Stage 4 o Stage 5) y obtenemos la respuesta
+    def call(self, instruction: str, max_tokens: int = 100, temperature: float = 0.3) -> str:
         stop = self.get_stop_tokens()
 
         if self.provider == "ollama":
@@ -74,7 +74,7 @@ class LLMService:
                 "options": {
                     "num_predict": max_tokens,
                     "stop": stop,
-                    "temperature": 0.3
+                    "temperature": temperature
                 },
                 "stream": False
             }
@@ -88,5 +88,5 @@ class LLMService:
         else:
             self.load()
             prompt = self.format_prompt(instruction)
-            res = self.llm(prompt, max_tokens=max_tokens, stop=stop, echo=False)
+            res = self.llm(prompt, max_tokens=max_tokens, temperature=temperature, stop=stop, echo=False)
             return res['choices'][0]['text'].strip()

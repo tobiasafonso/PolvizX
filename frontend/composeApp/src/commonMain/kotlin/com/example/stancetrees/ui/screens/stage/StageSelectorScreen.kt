@@ -98,7 +98,8 @@ fun StageSelectorScreen(
         title = "Select Dataset (CSV)"
     ) { file ->
         file?.let { picked ->
-            scope.launch { controller.prepareCsvMapping(picked.name, picked.readBytes()) }
+            val forceAutoStance = state.currentActiveStage == 1
+            scope.launch { controller.prepareCsvMapping(picked.name, picked.readBytes(), forceAutoStance) }
         }
     }
 
@@ -126,8 +127,7 @@ fun StageSelectorScreen(
                     val stageNum = stage.number
                     state.currentActiveStage = stageNum
                     when (stageNum) {
-                        1 -> Unit
-                        2 -> csvPickerLauncher.launch()
+                        1, 2 -> csvPickerLauncher.launch()
                         3, 4 -> zipPickerLauncher.launch()
                         else -> onStageSelected(stageNum)
                     }

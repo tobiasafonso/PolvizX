@@ -4,7 +4,7 @@ Cliente multiplataforma en **Kotlin Multiplatform + Compose Multiplatform** que 
 
 La aplicación se conecta al [Backend FastAPI](../backend/README.md) para:
 * Autenticar usuarios por email/contraseña o Google mediante **Firebase Auth** (adaptado a cada plataforma).
-* Subir datasets CSV (con detección automática de columnas y mapeo de posturas) o paquetes `.zip` existentes, monitoreando en tiempo real el avance del pipeline de 5 etapas.
+* Subir datasets CSV (con detección automática de columnas, mapeo de posturas o detección automática por tema de debate en Etapa 1) o paquetes `.zip` existentes, monitoreando en tiempo real el avance del pipeline de 5 etapas.
 * Explorar el **árbol polarizado 2D** con zoom/paneo, búsqueda textual sobre **Elasticsearch**, ramas principales, evolución temporal animada (*timeline* en 21 cortes + mapa de calor) y **globo geoespacial 3D** integrado.
 * Inspeccionar la jerarquía interna de cualquier nodo con minimapa, vista **Treemap** y listado filtrable de opiniones/tweets con verificación en vivo vía **X/Twitter oEmbed**.
 

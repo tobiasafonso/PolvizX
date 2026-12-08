@@ -16,6 +16,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -49,8 +51,10 @@ fun CsvMappingDialog(
 ) {
     val textOptions = config.headers
     val optionalOptions = listOf("None") + config.headers
+    val needsStanceTopic = state.currentActiveStage == 1 && state.selectedStanceCol == null
     val canConfirm = state.selectedTextCol.isNotEmpty() &&
-        (!state.isTwitterDataset || !state.selectedTweetIdCol.isNullOrEmpty())
+        (!state.isTwitterDataset || !state.selectedTweetIdCol.isNullOrEmpty()) &&
+        (!needsStanceTopic || state.stanceTarget.isNotBlank())
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -88,8 +92,11 @@ fun CsvMappingDialog(
                         controller.selectStanceColumn(col, config)
                     }
                 )
-                state.selectedStanceCol?.let { stanceCol ->
-                    StanceValuesSection(uniqueValues = config.colSamples[stanceCol].orEmpty(), state = state)
+                val selectedStance = state.selectedStanceCol
+                if (selectedStance != null) {
+                    StanceValuesSection(uniqueValues = config.colSamples[selectedStance].orEmpty(), state = state)
+                } else {
+                    DebateTopicSection(state = state, isRequired = needsStanceTopic)
                 }
                 GeoColumnsRow(optionalOptions = optionalOptions, state = state)
             }
@@ -214,6 +221,40 @@ private fun StanceMappingRow(rawValue: String, currentMapping: String, onSelect:
             MappingChip("Anti", currentMapping == "Anti") { onSelect("Anti") }
             MappingChip("Neutral", currentMapping == "Neutral") { onSelect("Neutral") }
         }
+    }
+}
+
+@Composable
+private fun DebateTopicSection(state: StageSelectorState, isRequired: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = if (isRequired) "Debate Topic (Required)" else "Debate Topic (Optional - Auto Stance)",
+            style = MaterialTheme.typography.titleMedium,
+            color = AppColors.TextPrimary,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Without a stance column, the server classifies Pro / Anti / Neutral automatically for this topic.",
+            style = MaterialTheme.typography.bodySmall,
+            color = AppColors.TextSecondary
+        )
+        OutlinedTextField(
+            value = state.stanceTarget,
+            onValueChange = { state.stanceTarget = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("e.g. Climate change, Nuclear energy...", color = AppColors.TextSecondary) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = AppColors.TextPrimary,
+                unfocusedTextColor = AppColors.TextPrimary,
+                focusedBorderColor = AppColors.AccentTeal,
+                unfocusedBorderColor = AppColors.TextSecondary.copy(alpha = 0.3f),
+                focusedContainerColor = AppColors.SurfaceContainer.copy(alpha = 0.4f),
+                unfocusedContainerColor = AppColors.SurfaceContainer.copy(alpha = 0.4f),
+                cursorColor = AppColors.AccentTeal
+            )
+        )
     }
 }
 

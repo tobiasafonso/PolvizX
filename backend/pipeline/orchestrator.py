@@ -67,8 +67,8 @@ class PipelineOrchestrator:
                     status_callback=update_status
                 )
 
-                if stage == "2":
-                    # Si se crea un arbol desde cero y se ejecutan todas las etapas del pipeline
+                if stage in ("1", "2"):
+                    # Si se crea un arbol desde cero (con o sin deteccion automatica de postura) se ejecutan las 5 etapas
 
                     # Ejecución secuencial de las 5 etapas
                     ctx = self.stage1.execute(ctx)

@@ -70,6 +70,7 @@ flowchart LR
         GEO["geo_service.py"]
         ESS["elasticsearch_service.py"]
         LLM["llm_service.py"]
+        SDS["stance_detection_service.py"]
         TME["timeline_engine.py"]
         DED["deduplication_service.py"]
     end
@@ -92,6 +93,7 @@ flowchart LR
     R_SE --> ARC
 
     STG --> DED
+    STG --> SDS
     STG --> TME
     STG --> GEO
     STG --> LLM
@@ -202,7 +204,18 @@ classDiagram
     }
 
     class Stage2StanceDetection {
+        -StanceDetectionService stance_detector
         +execute(ctx) PipelineContext
+    }
+
+    class StanceDetectionService {
+        -LLMService llm
+        +int target_per_class
+        +int max_llm_samples
+        +str setfit_model_name
+        +collect_teacher_labels(texts, target) Dict
+        +build_balanced_training_set(texts, labels) Tuple
+        +predict_stances(texts, target) List
     }
 
     class Stage3TopicModeling {
@@ -322,6 +335,8 @@ classDiagram
     Stage1OpinionCollection *-- MinHashDeduplicator
     Stage1OpinionCollection ..> TweetDataset
     Stage2StanceDetection ..> TweetDataset
+    Stage2StanceDetection *-- StanceDetectionService
+    StanceDetectionService *-- LLMService
     Stage3TopicModeling ..> TweetDataset
     Stage3TopicModeling ..> TimelineEngine
     Stage3TopicModeling ..> TreeLayoutService
@@ -357,7 +372,7 @@ El procesamiento corre en segundo plano coordinado por [`PipelineOrchestrator`](
 | Etapa | Archivo | Progreso | Qué hace en concreto |
 | :---: | :--- | :---: | :--- |
 | **1** | [`stage1_collection.py`](./pipeline/stage1_collection.py) | `2% → 15%` | **Topic-guided opinion collection:** lee el CSV, normaliza columnas vía `TweetDataset.apply_mapping`, filtra opiniones cortas (`<= 10` chars) y deduplica retweets/copias con `MinHashDeduplicator` (shingles de 5 chars, 128 permutaciones, Jaccard ≥ 0.8), devolviendo `df_unique` y `expand_map`. |
-| **2** | [`stage2_stance_detection.py`](./pipeline/stage2_stance_detection.py) | `18% → 25%` | **Stance detection:** detecta la columna de postura (`2.0` Pro / `1.0` Neutral / `0.0` Anti) e inyecta `' Stance_Pro'` / `' Stance_Anti'` únicamente en `df_unique['full_text']` para que los embeddings separen opiniones opuestas sin ensuciar el texto original en `ctx.df`. |
+| **2** | [`stage2_stance_detection.py`](./pipeline/stage2_stance_detection.py) | `16% → 25%` | **Stance detection:** si el CSV ya trae columna de postura (`2.0` Pro / `1.0` Neutral / `0.0` Anti), la usa directo; si no trae columna y se indicó `stanceTarget`, ejecuta **Teacher–Student** vía `StanceDetectionService` (el LLM clasifica muestras aleatorias hasta juntar ≥150 Pro y ≥150 Anti con tope de 1.500, entrena **SetFit** balanceado a máx. 150/clase y predice el resto propagando por `expand_map`). Luego inyecta `' Stance_Pro'` / `' Stance_Anti'` solo en `df_unique['full_text']`. |
 | **3** | [`stage3_topic_modeling.py`](./pipeline/stage3_topic_modeling.py) | `30% → 80%` | **Topic modeling & polarization analysis:** genera embeddings con SBERT en CUDA, reduce de 384D a 5D con `cuUMAP` (`metric="cosine"`, `min_dist=0.0`), agrupa con `cuHDBSCAN`, entrena `BERTopic` (`KeyBERTInspired`), propaga tópicos a duplicados con `expand_map`, construye el dendrograma polarizado (`Color` en `0.0..1.0`), extrae y limpia `op1`–`op3`, libera VRAM, calcula los 21 cortes del timeline (`searchsorted` + `cumsum`) y precomputa `geodata_res`. |
 | **4** | [`stage4_argument_synthesis.py`](./pipeline/stage4_argument_synthesis.py) | `82% → 89%` | **LLM-based argument synthesis:** si Ollama está activo, envía `op1`, `op2`, `op3` de cada tópico hoja a Gemma para generar un resumen conciso de 1–2 oraciones en `argument_gemma`. |
 | **5** | [`stage5_tree_construction.py`](./pipeline/stage5_tree_construction.py) | `90% → 100%` | **Stance tree construction:** sintetiza *bottom-up* (ordenado por `Distance` ascendente) los argumentos globales de cada rama interna combinando sus hijos, empaqueta el archivo `StanceTree_{task_id[:8]}.zip` e indexa `ctx.df` en Elasticsearch. |
@@ -397,6 +412,7 @@ backend/
 │   ├── geo_service.py               # Clustering geográfico (~11 km), timeline y render globo
 │   ├── elasticsearch_service.py     # Índices ES, bulk indexing, búsquedas y sincronización
 │   ├── llm_service.py               # Cliente Ollama / llama-cpp (Gemma / Llama)
+│   ├── stance_detection_service.py  # Detección automática de postura (Teacher LLM + Student SetFit)
 │   ├── timeline_engine.py           # 21 percentiles, densidades (1/Δt) y etiquetas UTC
 │   ├── deduplication_service.py     # Shingles (k=5) + MinHashLSH
 │   └── topic_pipeline_service.py    # Fachada hacia PipelineOrchestrator
@@ -458,9 +474,11 @@ tweet_id,full_text,stance_t,latitude,longitude,created_at
   "latitudeColumn": "lat",
   "longitudeColumn": "lng",
   "isTwitterDataset": true,
-  "tweetIdColumn": "status_id"
+  "tweetIdColumn": "status_id",
+  "stanceTarget": "Cambio climatico"
 }
 ```
+> Si `stanceColumn` es `null` y se envía `stanceTarget`, la Etapa 2 clasifica las posturas automáticamente con LLM + SetFit respecto a ese tema.
 
 ---
 
@@ -580,6 +598,9 @@ Copiá [`.env.example`](./.env.example) a `.env` para personalizar el entorno de
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | URL del servidor Ollama. |
 | `OLLAMA_MODEL` | `gemma:2b` | Modelo en Ollama (ej. `gemma:2b`, `gemma4:e4b`, `gemma4:12b`). |
 | `LLAMA_CPP_MODEL_PATH` | `""` | Ruta local a un `.gguf` (solo si `LLM_PROVIDER=llama-cpp`). |
+| `STANCE_TARGET_PER_CLASS` | `150` | Cuota mínima de muestras Pro y Anti del Teacher LLM (y tope balanceado por clase en SetFit). |
+| `STANCE_MAX_LLM_SAMPLES` | `1500` | Tope máximo de opiniones que clasifica el LLM antes de entrenar SetFit. |
+| `STANCE_SETFIT_MODEL` | `paraphrase-multilingual-MiniLM-L12-v2` | Modelo base de embeddings usado por SetFit para predecir el resto del dataset. |
 | `UPLOAD_DIR` / `RESULTS_DIR` | `./uploads`, `./results` | Carpetas de CSVs temporales y árboles `.zip` persistidos. |
 
 ---

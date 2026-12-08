@@ -11,6 +11,7 @@ class CsvMappingConfig(BaseModel):
     antiValues: List[str] = Field(default_factory=lambda: ["0.0", "Anti", "against", "denier"])
     isTwitterDataset: bool = False
     tweetIdColumn: Optional[str] = "id"
+    stanceTarget: Optional[str] = None
 
 # Id de la carga
 class UploadResponse(BaseModel):
