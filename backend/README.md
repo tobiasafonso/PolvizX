@@ -600,7 +600,7 @@ Copiá [`.env.example`](./.env.example) a `.env` para personalizar el entorno de
 | `ES_ENABLED` | `True` | Habilita o deshabilita la conexión con Elasticsearch. |
 | `LLM_PROVIDER` | `ollama` | Motor de inferencia: `"ollama"` o `"llama-cpp"`. |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | URL del servidor Ollama. |
-| `OLLAMA_MODEL` | `gemma:2b` | Modelo en Ollama (ej. `gemma:2b`, `gemma4:e4b`, `gemma4:12b`). |
+| `OLLAMA_MODEL` | `gemma3:4b` | Modelo en Ollama (ej. `gemma3:4b`, `gemma4:e4b`, `gemma4:12b`). |
 | `LLAMA_CPP_MODEL_PATH` | `""` | Ruta local a un `.gguf` (solo si `LLM_PROVIDER=llama-cpp`). |
 | `STANCE_TARGET_PER_CLASS` | `150` | Cuota mínima de muestras Pro y Anti del Teacher LLM (y tope balanceado por clase en SetFit). |
 | `STANCE_MAX_LLM_SAMPLES` | `1500` | Tope máximo de opiniones que clasifica el LLM antes de entrenar SetFit. |
@@ -627,6 +627,6 @@ docker run --gpus all -p 8000:8000 \
 cd backend
 cp .env.example .env
 pip install --extra-index-url=https://pypi.nvidia.com cuml-cu12 -r requirements.txt
-ollama pull gemma:2b
+ollama pull gemma3:4b
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```

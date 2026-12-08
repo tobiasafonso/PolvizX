@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     # LLM (Gemma / Ollama)
     LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "ollama")  # "ollama" o "llama-cpp"
     OLLAMA_HOST: str = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
-    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "gemma:2b")
+    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "gemma3:4b")
     LLAMA_CPP_MODEL_PATH: str = os.getenv("LLAMA_CPP_MODEL_PATH", "")
 
     # Deteccion automatica de postura (Etapa 2: Teacher LLM + Student SetFit)

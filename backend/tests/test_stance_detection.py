@@ -283,6 +283,62 @@ class TestStanceDetectionService(unittest.TestCase):
         finally:
             os.remove(tmp_path)
 
+    def test_stage4_prompts_json_parsing_and_llm_options(self):
+        from pipeline.stage4_argument_synthesis import Stage4ArgumentSynthesis, parse_synthesized_argument
+        from services.llm_service import LLMService
+
+        # 1. Opciones afinadas de Ollama para Gemma
+        llm_gemma = LLMService(provider="ollama", ollama_model="gemma3:4b")
+        opts = llm_gemma.build_ollama_options(max_tokens=260, temperature=0.1, stop=["<end_of_turn>"])
+        self.assertEqual(opts["temperature"], 0.1)
+        self.assertEqual(opts["top_p"], 0.9)
+        self.assertEqual(opts["repeat_penalty"], 1.2)
+        self.assertEqual(opts["seed"], 42)
+
+        # 2. Parser JSON limpio, con bloques markdown, truncado y texto plano
+        self.assertEqual(
+            parse_synthesized_argument('```json\n{"global_argument": "Clean passive arg.", "comments": "ok"}\n```'),
+            "Clean passive arg.",
+        )
+        self.assertEqual(
+            parse_synthesized_argument('{"global_argument": "Truncated JSON arg.", "comments": "cut'),
+            "Truncated JSON arg.",
+        )
+        self.assertEqual(parse_synthesized_argument("Plain fallback summary."), "Plain fallback summary.")
+
+        # 3. Prompts diferenciados por postura en Stage 4
+        class FakeSynthLLM:
+            def __init__(self):
+                self.prompts = []
+
+            def is_available(self):
+                return True
+
+            def call(self, instruction, max_tokens=260, temperature=0.1):
+                self.prompts.append(instruction)
+                return '{"global_argument": "Synthesized passive argument.", "comments": "ok"}'
+
+        fake_llm = FakeSynthLLM()
+        stage4 = Stage4ArgumentSynthesis(llm_service=fake_llm)
+        ctx = PipelineContext(
+            task_id="t1",
+            user_id="u1",
+            file_path="dummy.csv",
+            title="Energy Policy",
+            args_rows=[
+                {"topic": 0, "op1": "A", "op2": "B", "op3": "C", "stance": "favor", "argument_gemma": ""},
+                {"topic": 1, "op1": "D", "op2": "E", "op3": "F", "stance": "anti", "argument_gemma": ""},
+                {"topic": 2, "op1": "G", "op2": "H", "op3": "I", "stance": "neutral", "argument_gemma": ""},
+            ],
+        )
+        stage4.execute(ctx)
+
+        self.assertEqual(len(fake_llm.prompts), 3)
+        self.assertIn("favorable perspective", fake_llm.prompts[0])
+        self.assertIn("opposing or critical perspective", fake_llm.prompts[1])
+        self.assertIn("central tension and both perspectives", fake_llm.prompts[2])
+        self.assertTrue(all(r["argument_gemma"] == "Synthesized passive argument." for r in ctx.args_rows))
+
 
 if __name__ == "__main__":
     unittest.main()

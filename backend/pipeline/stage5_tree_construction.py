@@ -7,6 +7,7 @@ from services.elasticsearch_service import es_service
 from services.llm_service import LLMService
 from repositories.tree_repository import tree_repository
 from pipeline.context import PipelineContext
+from pipeline.stage4_argument_synthesis import parse_synthesized_argument
 
 class Stage5TreeConstruction:
     #-----------------------------------------------------------------------------------------------------------------#
@@ -37,10 +38,13 @@ class Stage5TreeConstruction:
             left_txt = node_args.get(int(left_id), "") if pd.notna(left_id) else ""
             right_txt = node_args.get(int(right_id), "") if pd.notna(right_id) else ""
             instruction = (
-                "Synthesize a single global argument in 1-2 concise sentences combining these two sub-arguments:\n"
-                f"1: {left_txt}\n2: {right_txt}"
+                "Synthesize a single global argument (1-2 concise sentences) in passive voice combining "
+                "these two sub-arguments without adding new information. "
+                'Return ONLY JSON: {"global_argument": "..."}\n'
+                f"1: {left_txt}\n2: {right_txt}\nOutput:"
             )
-            arg = self.llm.call(instruction, max_tokens=150)
+            raw_arg = self.llm.call(instruction, max_tokens=220, temperature=0.1)
+            arg = parse_synthesized_argument(raw_arg)
             parent_args[int(pid)] = arg
             node_args[int(pid)] = arg
 

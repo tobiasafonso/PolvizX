@@ -1,7 +1,8 @@
 import os
 import requests
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from config import settings
+
 
 class LLMService:
     def __init__(
@@ -9,18 +10,19 @@ class LLMService:
         provider: Optional[str] = None,
         ollama_host: Optional[str] = None,
         ollama_model: Optional[str] = None,
-        llama_model_path: Optional[str] = None
+        llama_model_path: Optional[str] = None,
     ):
-
         self.provider = provider or settings.LLM_PROVIDER
         self.ollama_host = ollama_host or settings.OLLAMA_HOST
         self.ollama_model = ollama_model or settings.OLLAMA_MODEL
         self.llama_model_path = llama_model_path or settings.LLAMA_CPP_MODEL_PATH
         self.llm = None
 
-        model_name = self.ollama_model.lower() if self.provider == "ollama" else self.llama_model_path.lower()
+        model_name = (self.ollama_model if self.provider == "ollama" else self.llama_model_path).lower()
         if "gemma" in model_name:
             self.format_type = "gemma"
+        elif "deepseek" in model_name:
+            self.format_type = "deepseek"
         else:
             self.format_type = "llama"
 
@@ -48,9 +50,8 @@ class LLMService:
                 n_gpu_layers=-1,
                 n_batch=512,
                 flash_attn=True,
-                verbose=False
+                verbose=False,
             )
-
 
     def format_prompt(self, instruction: str) -> str:
         if self.format_type == "gemma":
@@ -62,8 +63,23 @@ class LLMService:
             return ["<end_of_turn>"]
         return ["[/INST]"]
 
+    def build_ollama_options(self, max_tokens: int, temperature: float, stop: List[str]) -> Dict[str, Any]:
+        options: Dict[str, Any] = {
+            "num_predict": max_tokens,
+            "stop": stop,
+            "temperature": temperature,
+            "top_p": 0.9,
+            "seed": 42,
+            "repeat_penalty": 1.2 if self.format_type == "gemma" else 1.1,
+        }
+        if self.format_type == "llama":
+            options["top_k"] = 40
+        elif self.format_type == "deepseek":
+            options["top_k"] = 50
+        return options
+
     # Para hacer consultas al LLM, le pasamos el prompt (Stage 2, Stage 4 o Stage 5) y obtenemos la respuesta
-    def call(self, instruction: str, max_tokens: int = 100, temperature: float = 0.3) -> str:
+    def call(self, instruction: str, max_tokens: int = 200, temperature: float = 0.1) -> str:
         stop = self.get_stop_tokens()
 
         if self.provider == "ollama":
@@ -71,12 +87,8 @@ class LLMService:
             payload = {
                 "model": self.ollama_model,
                 "prompt": instruction,
-                "options": {
-                    "num_predict": max_tokens,
-                    "stop": stop,
-                    "temperature": temperature
-                },
-                "stream": False
+                "options": self.build_ollama_options(max_tokens, temperature, stop),
+                "stream": False,
             }
             try:
                 response = requests.post(url, json=payload, timeout=60)
@@ -88,5 +100,14 @@ class LLMService:
         else:
             self.load()
             prompt = self.format_prompt(instruction)
-            res = self.llm(prompt, max_tokens=max_tokens, temperature=temperature, stop=stop, echo=False)
-            return res['choices'][0]['text'].strip()
+            repeat_penalty = 1.2 if self.format_type == "gemma" else 1.1
+            res = self.llm(
+                prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=0.9,
+                repeat_penalty=repeat_penalty,
+                stop=stop,
+                echo=False,
+            )
+            return res["choices"][0]["text"].strip()
