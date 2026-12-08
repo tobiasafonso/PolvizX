@@ -339,6 +339,36 @@ class TestStanceDetectionService(unittest.TestCase):
         self.assertIn("central tension and both perspectives", fake_llm.prompts[2])
         self.assertTrue(all(r["argument_gemma"] == "Synthesized passive argument." for r in ctx.args_rows))
 
+    def test_stage3_diverse_opinions_and_adaptive_min_df(self):
+        import numpy as np
+        from pipeline.stage3_topic_modeling import compute_adaptive_min_df, select_diverse_opinions
+
+        # 1. min_df adaptativo segun tamano del dataset
+        self.assertEqual(compute_adaptive_min_df(40), 2)
+        self.assertEqual(compute_adaptive_min_df(500), 5)
+        self.assertEqual(compute_adaptive_min_df(50000), 10)
+
+        # 2. Seleccion diversa descarta casi duplicados y limpia Stance_Pro / Stance_Anti
+        docs = [
+            "Solar power reduces carbon emissions rapidly Stance_Pro",
+            "Solar power reduces carbon emissions quickly Stance_Pro",  # Muy similar al 0 -> debe saltearse
+            "Wind turbines generate affordable rural jobs Stance_Pro",
+            "Battery storage stabilizes clean energy grids Stance_Pro",
+        ]
+        embs = np.array([
+            [1.0, 0.0],
+            [0.99, 0.05],
+            [0.90, 0.10],
+            [0.85, 0.20],
+        ], dtype=float)
+        topic_emb = np.array([1.0, 0.0], dtype=float)
+
+        selected = select_diverse_opinions(docs, embs, topic_emb, n_docs=3, max_similarity=0.3)
+        self.assertEqual(len(selected), 3)
+        self.assertEqual(selected[0], "Solar power reduces carbon emissions rapidly")
+        self.assertEqual(selected[1], "Wind turbines generate affordable rural jobs")
+        self.assertEqual(selected[2], "Battery storage stabilizes clean energy grids")
+
 
 if __name__ == "__main__":
     unittest.main()

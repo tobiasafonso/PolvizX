@@ -1,7 +1,8 @@
 import gc
 import ast
 import json
-from typing import Optional
+from difflib import SequenceMatcher
+from typing import List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
@@ -19,6 +20,67 @@ def _normalize_stances(values) -> np.ndarray:
         [1.0, 0.0, 0.5],
         default=np.nan
     )
+
+
+def compute_adaptive_min_df(num_docs: int) -> int:
+    """Ajusta min_df de CountVectorizer al tamano del dataset para no perder vocabulario en datasets chicos."""
+    if num_docs < 100:
+        return 2
+    if num_docs < 1000:
+        return max(2, num_docs // 100)
+    return 10
+
+
+def select_diverse_opinions(
+    candidate_docs: List[str],
+    candidate_embeddings: np.ndarray,
+    topic_embedding: np.ndarray,
+    n_docs: int = 3,
+    max_similarity: float = 0.3,
+    max_candidates: int = 200,
+) -> List[str]:
+    """Elige las opiniones mas representativas del topico asegurando diversidad textual entre ellas."""
+    if not candidate_docs:
+        return [""] * n_docs
+
+    cleaned_docs = [
+        str(op).replace(" Stance_Pro", "").replace(" Stance_Anti", "").strip()
+        for op in candidate_docs
+    ]
+    if len(cleaned_docs) <= n_docs:
+        result = [doc[:300] for doc in cleaned_docs]
+        return result + [""] * (n_docs - len(result))
+
+    # Ordenamos por similitud coseno contra el embedding de las palabras clave del topico
+    doc_norms = np.linalg.norm(candidate_embeddings, axis=1) + 1e-12
+    topic_norm = float(np.linalg.norm(topic_embedding)) + 1e-12
+    similarities = (candidate_embeddings @ topic_embedding) / (doc_norms * topic_norm)
+    ranked_indices = np.argsort(-similarities)[:max_candidates]
+
+    selected: List[str] = []
+    fallback: List[Tuple[float, str]] = []
+    for idx in ranked_indices:
+        cand = cleaned_docs[int(idx)]
+        if not cand or cand in selected:
+            continue
+        max_sim = max((SequenceMatcher(None, cand, prev).ratio() for prev in selected), default=0.0)
+        if max_sim < max_similarity:
+            selected.append(cand)
+            if len(selected) >= n_docs:
+                break
+        else:
+            fallback.append((max_sim, cand))
+
+    # Si faltan opiniones, completamos priorizando las menos parecidas a las ya seleccionadas
+    fallback.sort(key=lambda pair: pair[0])
+    for _, cand in fallback:
+        if len(selected) >= n_docs:
+            break
+        if cand not in selected:
+            selected.append(cand)
+
+    result = [doc[:300] for doc in selected[:n_docs]]
+    return result + [""] * (n_docs - len(result))
 
 
 def _calc_color(stances) -> float:
@@ -84,7 +146,7 @@ class Stage3TopicModeling:
         import torch
         docs = ctx.df_unique["full_text"].tolist()
 
-        topic_model = self._fit_topic_model(ctx, docs)
+        topic_model, embedding_model, embeddings = self._fit_topic_model(ctx, docs)
         self._expand_topics_to_duplicates(ctx)
 
         topic_stance_map = (
@@ -92,10 +154,14 @@ class Stage3TopicModeling:
             if ctx.stance_col else {}
         )
         ctx.hier_topics = self._build_polarized_hierarchy(ctx, topic_model, docs, topic_stance_map)
-        ctx.args_rows = self._extract_leaf_arguments(topic_model, topic_stance_map)
+        ctx.args_rows = self._extract_leaf_arguments(
+            ctx, topic_model, embedding_model, embeddings, topic_stance_map
+        )
 
         # 6. Liberacion de memoria GPU, para que no crashee en la proxima etapa, por falta de memoria
         del topic_model
+        del embedding_model
+        del embeddings
         ctx.df_unique = None
         gc.collect()
         if torch.cuda.is_available():
@@ -145,9 +211,10 @@ class Stage3TopicModeling:
         gpu_hdbscan = cuHDBSCAN(min_cluster_size=15, min_samples=5, prediction_data=True, gen_min_span_tree=True)
 
         # Una vez que los clusteres de opiniones ya fueron generados, se les da nombre a cada uno
-        # Para generar el nombre, no se tienen en cuenta conectores y palabras que aparecen menos de 10 veces
+        # Ajustamos min_df segun el tamano del dataset para mantener vocabulario util en datasets chicos y grandes
         ctx.update_status(52, "Stage 3: Generando nombres de los clusters...")
-        vectorizer_model = CountVectorizer(stop_words="english", min_df=10, max_features=50000)
+        min_df = compute_adaptive_min_df(len(docs))
+        vectorizer_model = CountVectorizer(stop_words="english", min_df=min_df, max_features=50000)
         representation_model = KeyBERTInspired()
 
         # Utilizamos las variables seteadas configuradas para entrenar el modelo BERT que clasifica
@@ -166,7 +233,7 @@ class Stage3TopicModeling:
         # Con el modelo BERT que generamos clasificamos cada opinion en su topico correspondiente
         topics, _ = topic_model.fit_transform(docs, embeddings)
         ctx.df_unique["Topic"] = topics
-        return topic_model
+        return topic_model, embedding_model, embeddings
 
     def _expand_topics_to_duplicates(self, ctx: PipelineContext):
         # Añadimos las opiniones duplicadas a los topicos que generamos, utilizando los recursos(GPU) de manera eficiente, no clasificando dos opiniones identicas dos veces
@@ -193,17 +260,45 @@ class Stage3TopicModeling:
         hier_topics["Color"] = node_colors
         return hier_topics
 
-    def _extract_leaf_arguments(self, topic_model, topic_stance_map):
-        # 5. Extraccion de opiniones representativas para cada topico hoja
-        # Limpiar tokens de postura inyectados
+    def _extract_leaf_arguments(
+        self,
+        ctx: PipelineContext,
+        topic_model,
+        embedding_model,
+        embeddings: np.ndarray,
+        topic_stance_map,
+    ):
+        # 5. Extraccion de 3 opiniones representativas y diversas para cada topico hoja
         info = topic_model.get_topic_info()
         valid_topics = info[info["Topic"] != -1]["Topic"].tolist()
+        if not valid_topics:
+            return []
+
+        docs_list = ctx.df_unique["full_text"].astype(str).tolist()
+        topics_list = ctx.df_unique["Topic"].tolist()
+        topic_to_positions = {}
+        for pos, tid in enumerate(topics_list):
+            if tid != -1:
+                topic_to_positions.setdefault(int(tid), []).append(pos)
+
+        # Calculamos los embeddings de las palabras clave de todos los topicos en un solo batch
+        keyword_texts = []
+        for topic_id in valid_topics:
+            words = [w for w, _ in (topic_model.get_topic(topic_id) or [])]
+            keyword_texts.append(" ".join(words))
+        topic_embeddings = embedding_model.encode(keyword_texts, batch_size=128, show_progress_bar=False)
 
         args_rows = []
-        for topic_id in valid_topics:
-            raw_ops = topic_model.get_representative_docs(topic_id) or []
-            ops = [op.replace(" Stance_Pro", "").replace(" Stance_Anti", "")[:300] for op in raw_ops[:3]]
-            ops += [""] * (3 - len(ops))
+        for topic_id, topic_emb in zip(valid_topics, topic_embeddings):
+            positions = topic_to_positions.get(int(topic_id), [])
+            if positions:
+                cand_docs = [docs_list[p] for p in positions]
+                cand_embs = embeddings[positions]
+                ops = select_diverse_opinions(cand_docs, cand_embs, topic_emb, n_docs=3, max_similarity=0.3)
+            else:
+                raw_ops = topic_model.get_representative_docs(topic_id) or []
+                ops = [op.replace(" Stance_Pro", "").replace(" Stance_Anti", "")[:300] for op in raw_ops[:3]]
+                ops += [""] * (3 - len(ops))
 
             color = _calc_color(topic_stance_map.get(topic_id, []))
             label = "favor" if color > 0.6 else "anti" if color < 0.4 else "neutral"
