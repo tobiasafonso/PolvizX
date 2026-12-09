@@ -46,8 +46,7 @@ flowchart LR
 
 ---
 
-### 2. Mapa de Capas y Dependencias (Quién usa a quién)
-El proyecto se organiza en **4 capas limpias** (los routers nunca contienen lógica de negocio):
+### 2. Mapa de Capas y Dependencias
 
 ```mermaid
 flowchart LR
@@ -115,7 +114,6 @@ flowchart LR
 ---
 
 ### 3. Flujo de Lectura ante cada acción en el Cliente
-Una vez generado el `.zip`, todas las consultas leen los archivos en memoria (sin descomprimir a disco) o consultan Elasticsearch:
 
 ```mermaid
 flowchart LR

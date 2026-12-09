@@ -42,8 +42,7 @@ flowchart LR
 
 ---
 
-### 2. Mapa de Capas y Dependencias (Quién usa a quién)
-El código compartido (`composeApp/src/commonMain`) se organiza en **3 capas limpias** (**Vista -> Lógica -> Datos**), apoyadas por puentes de configuración y plataforma:
+### 2. Mapa de Capas y Dependencias
 
 ```mermaid
 flowchart LR
