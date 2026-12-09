@@ -157,8 +157,9 @@ class StanceDetectionService:
             "Rules:\n"
             f"- PRO: {pro_rule}\n"
             f"- ANTI: {anti_rule}\n"
-            "- NEUTRAL: takes no clear side, is undecided, or is unrelated to the topic.\n"
-            "Do not confuse negative emotion or concern about a problem with ANTI.\n"
+            "- NEUTRAL: strictly off-topic or completely undecided with zero leaning.\n"
+            "Do not confuse negative emotion or concern about a problem with ANTI. "
+            "Use NEUTRAL ONLY if there is zero leaning; if the opinion leans even slightly toward PRO or ANTI, choose PRO or ANTI.\n"
             f"Opinion: \"{clean_text}\"\n"
             "Respond with ONLY one word (PRO, ANTI, or NEUTRAL).\n"
             "Stance:"
@@ -282,11 +283,29 @@ class StanceDetectionService:
         train_labels = [lbl for _, lbl in selected_pairs]
         return train_texts, train_labels
 
+    def build_head_calibration_set(
+        self,
+        texts: List[str],
+        teacher_labels: Dict[int, float],
+        allowed_classes: Optional[set] = None,
+    ) -> Tuple[List[str], List[int]]:
+        """Conserva todas las muestras aleatorias del Teacher para calibrar la cabeza lineal al prior real."""
+        rng = random.Random(self.seed)
+        pairs: List[Tuple[str, int]] = []
+        for idx, stance in teacher_labels.items():
+            cls = STANCE_TO_LABEL[stance]
+            if allowed_classes is None or cls in allowed_classes:
+                pairs.append((texts[idx], cls))
+        rng.shuffle(pairs)
+        return [t for t, _ in pairs], [lbl for _, lbl in pairs]
+
     def _train_and_predict_student(
         self,
         train_texts: List[str],
         train_labels: List[int],
         remaining_texts: List[str],
+        head_texts: Optional[List[str]] = None,
+        head_labels: Optional[List[int]] = None,
     ) -> List[float]:
         import torch
         from datasets import Dataset
@@ -320,6 +339,24 @@ class StanceDetectionService:
 
             trainer = Trainer(model=model, args=args, train_dataset=train_ds)
             trainer.train()
+
+            # Reajustamos solo la cabeza lineal con todas las muestras aleatorias del Teacher
+            # para no desperdiciar ejemplos y respetar la proporcion real de clases del dataset
+            if (
+                head_texts
+                and head_labels
+                and len(head_texts) > len(train_texts)
+                and len(set(head_labels)) >= 2
+                and hasattr(model, "model_body")
+                and hasattr(model, "model_head")
+            ):
+                head_embeddings = model.model_body.encode(
+                    head_texts,
+                    normalize_embeddings=getattr(model, "normalize_embeddings", False),
+                    batch_size=256,
+                    show_progress_bar=False,
+                )
+                model.model_head.fit(head_embeddings, head_labels)
 
             # Inferencia por lotes sobre las opiniones que el LLM no clasifico
             predicted_stances: List[float] = []
@@ -373,16 +410,26 @@ class StanceDetectionService:
                 final_stances[idx] = dominant
             return final_stances
 
+        head_texts, head_labels = self.build_head_calibration_set(
+            texts, teacher_labels, allowed_classes=distinct_classes
+        )
+
         if status_cb:
             dist = Counter(train_labels)
             status_cb(
                 22,
                 f"Stage 2: Entrenando SetFit con {len(train_texts)} muestras balanceadas "
-                f"(Pro: {dist[2]}, Anti: {dist[0]}, Neutral: {dist[1]})...",
+                f"(Pro: {dist[2]}, Anti: {dist[0]}, Neutral: {dist[1]}) y calibrando cabeza con {len(head_texts)}...",
             )
 
         remaining_texts = [texts[i] for i in remaining_indices]
-        student_preds = self._train_and_predict_student(train_texts, train_labels, remaining_texts)
+        student_preds = self._train_and_predict_student(
+            train_texts,
+            train_labels,
+            remaining_texts,
+            head_texts=head_texts,
+            head_labels=head_labels,
+        )
 
         for idx, stance in zip(remaining_indices, student_preds):
             final_stances[idx] = stance

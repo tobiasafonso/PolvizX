@@ -234,24 +234,37 @@ def evaluate_stance_pipeline(
     remaining_indices = [i for i in range(len(texts)) if i not in teacher_labels]
     student_seconds = 0.0
     train_size = 0
+    head_size = 0
     student_metrics: Dict[str, Any] = {"count": 0, "accuracy": None, "macro_f1": None, "per_class": {}, "confusion_matrix": {}}
 
     if remaining_indices:
         t1 = time.perf_counter()
         train_texts, train_labels = service.build_balanced_training_set(texts, teacher_labels)
         train_size = len(train_texts)
-        if len(set(train_labels)) < 2:
+        distinct_classes = set(train_labels)
+        if len(distinct_classes) < 2:
             dominant = Counter(teacher_labels.values()).most_common(1)[0][0]
             student_preds = [dominant] * len(remaining_indices)
         else:
+            head_texts, head_labels = service.build_head_calibration_set(
+                texts, teacher_labels, allowed_classes=distinct_classes
+            )
+            head_size = len(head_texts)
             if verbose:
                 dist = Counter(train_labels)
                 print(
-                    f"[SetFit] Entrenando con {train_size} muestras balanceadas "
-                    f"(Pro: {dist[2]}, Anti: {dist[0]}, Neutral: {dist[1]})..."
+                    f"[SetFit] Entrenando encoder con {train_size} muestras balanceadas "
+                    f"(Pro: {dist[2]}, Anti: {dist[0]}, Neutral: {dist[1]}), "
+                    f"calibrando cabeza con {head_size}..."
                 )
             remaining_texts = [texts[i] for i in remaining_indices]
-            student_preds = service._train_and_predict_student(train_texts, train_labels, remaining_texts)
+            student_preds = service._train_and_predict_student(
+                train_texts,
+                train_labels,
+                remaining_texts,
+                head_texts=head_texts,
+                head_labels=head_labels,
+            )
         student_seconds = time.perf_counter() - t1
 
         for idx, pred in zip(remaining_indices, student_preds):
@@ -281,6 +294,7 @@ def evaluate_stance_pipeline(
             "total_opinions": len(texts),
             "teacher_labeled_count": len(teacher_labels),
             "balanced_train_count": train_size,
+            "head_calibration_count": head_size,
             "student_predicted_count": len(remaining_indices),
         },
         "timing_seconds": {
@@ -317,7 +331,8 @@ def print_report(report: Dict[str, Any]):
         print(f"Rubrica inferida -> PRO: {rubric['pro']} | ANTI: {rubric['anti']}")
     print(f"Teacher: {teacher_desc} -> {cfg['teacher_labeled_count']} clasificadas ({tm['teacher']}s)")
     print(
-        f"Student: {cfg['setfit_model']} -> entrenado con {cfg['balanced_train_count']} balanceadas, "
+        f"Student: {cfg['setfit_model']} -> encoder balanceado con {cfg['balanced_train_count']}, "
+        f"cabeza calibrada con {cfg.get('head_calibration_count', cfg['balanced_train_count'])}, "
         f"predijo {cfg['student_predicted_count']} ({tm['student_train_and_predict']}s)"
     )
 

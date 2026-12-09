@@ -210,6 +210,31 @@ class TestStanceDetectionService(unittest.TestCase):
         self.assertEqual(dist[1], 150)  # Neutral recortado a 150
         self.assertEqual(len(train_texts), 450)
 
+    def test_head_calibration_set_preserves_empirical_prior_and_excludes_rare_classes(self):
+        # Dataset desbalanceado: 420 Pro, 150 Anti y solo 3 Neutral (< MIN_CLASS_EXAMPLES)
+        texts = [f"text_{i}" for i in range(573)]
+        teacher_labels = {}
+        for i in range(420):
+            teacher_labels[i] = STANCE_PRO
+        for i in range(420, 570):
+            teacher_labels[i] = STANCE_ANTI
+        for i in range(570, 573):
+            teacher_labels[i] = STANCE_NEUTRAL
+
+        svc = StanceDetectionService(llm_service=FakeLLMService(), target_per_class=150, seed=42)
+        train_texts, train_labels = svc.build_balanced_training_set(texts, teacher_labels)
+        head_texts, head_labels = svc.build_head_calibration_set(
+            texts, teacher_labels, allowed_classes=set(train_labels)
+        )
+
+        # Encoder balanceado (150 Pro + 150 Anti), cabeza calibrada con todas las muestras validas (420 Pro + 150 Anti)
+        self.assertEqual(len(train_texts), 300)
+        head_dist = Counter(head_labels)
+        self.assertEqual(head_dist[2], 420)
+        self.assertEqual(head_dist[0], 150)
+        self.assertEqual(head_dist[1], 0)
+        self.assertEqual(len(head_texts), 570)
+
     def test_predict_stances_preserves_teacher_labels_and_runs_student_only_on_unseen(self):
         texts = [f"Opinion {i} tag_pro" for i in range(25)] + [f"Opinion {i} tag_anti" for i in range(25)]
         llm = FakeLLMService()
@@ -223,8 +248,9 @@ class TestStanceDetectionService(unittest.TestCase):
 
         captured = {}
 
-        def fake_student(train_texts, train_labels, remaining_texts):
+        def fake_student(train_texts, train_labels, remaining_texts, head_texts=None, head_labels=None):
             captured["train_count"] = len(train_texts)
+            captured["head_count"] = len(head_texts or [])
             captured["remaining_count"] = len(remaining_texts)
             return [STANCE_PRO if "tag_pro" in t else STANCE_ANTI for t in remaining_texts]
 
@@ -234,6 +260,8 @@ class TestStanceDetectionService(unittest.TestCase):
         self.assertEqual(len(result), 50)
         # El entrenamiento balanceado tiene exactamente 10 Pro + 10 Anti = 20
         self.assertEqual(captured["train_count"], 20)
+        # La calibracion de cabeza recibe todas las muestras etiquetadas por el Teacher
+        self.assertEqual(captured["head_count"], llm.calls)
         # Solo se predijeron las opiniones no vistas por el LLM
         self.assertEqual(captured["remaining_count"], 50 - llm.calls)
         self.assertEqual(result[:25], [STANCE_PRO] * 25)
@@ -326,7 +354,7 @@ class TestStanceDetectionService(unittest.TestCase):
             self.assertEqual(y_true[25:], [STANCE_ANTI] * 25)
 
             svc = StanceDetectionService(llm_service=FakeLLMService(), target_per_class=10, max_llm_samples=35, seed=42)
-            svc._train_and_predict_student = lambda tr_x, tr_y, rem_x: [
+            svc._train_and_predict_student = lambda tr_x, tr_y, rem_x, **kwargs: [
                 STANCE_PRO if "tag_pro" in t else STANCE_ANTI for t in rem_x
             ]
 
