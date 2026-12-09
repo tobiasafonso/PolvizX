@@ -11,10 +11,10 @@ Starting from a collection of opinions or tweets on a debate topic, **PolvizX** 
 
 ## Repository Components
 
-| Module | Stack | Status | Documentation |
-| :--- | :--- | :---: | :--- |
-| **[`backend/`](./backend/)** | Python, FastAPI, BERTopic, RAPIDS cuML (GPU), Ollama (Gemma), Elasticsearch, Three.js | Available | **[View full Backend documentation](./backend/README.md)** |
-| **[`frontend/`](./frontend/)** | Kotlin Multiplatform, Compose Multiplatform, Ktor, Firebase Auth (Android, iOS, Desktop, Web) | Available | **[View full Frontend documentation](./frontend/README.md)** |
+| Module | Stack | Documentation |
+| :--- | :--- | :--- |
+| **[`backend/`](./backend/)** | Python, FastAPI, BERTopic, RAPIDS cuML (GPU), Ollama (Gemma), Elasticsearch, Three.js | **[View full Backend documentation](./backend/README.md)** |
+| **[`frontend/`](./frontend/)** | Kotlin Multiplatform, Compose Multiplatform, Ktor, Firebase Auth (Android, iOS, Desktop, Web) | **[View full Frontend documentation](./frontend/README.md)** |
 
 ---
 
