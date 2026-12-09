@@ -1,67 +1,67 @@
-# PolvizX / StanceTrees — Frontend Multiplataforma
+# PolvizX / StanceTrees — Multiplatform Frontend
 
-Cliente multiplataforma en **Kotlin Multiplatform + Compose Multiplatform** que corre desde una única base de código en **Android, iOS, Desktop (JVM) y Web (JS)** para crear, gestionar y explorar **Árboles de Posturas (*Stance Trees*)**.
+Multiplatform client built with **Kotlin Multiplatform + Compose Multiplatform** running from a single codebase on **Android, iOS, Desktop (JVM), and Web (JS)** to create, manage, and explore **Stance Trees**.
 
-La aplicación se conecta al [Backend FastAPI](../backend/README.md) para:
-* Autenticar usuarios por email/contraseña o Google mediante **Firebase Auth** (adaptado a cada plataforma).
-* Subir datasets CSV (con detección automática de columnas, mapeo de posturas o detección automática por tema de debate en Etapa 1) o paquetes `.zip` existentes, monitoreando en tiempo real el avance del pipeline de 5 etapas.
-* Explorar el **árbol polarizado 2D** con zoom/paneo, búsqueda textual sobre **Elasticsearch**, ramas principales, evolución temporal animada (*timeline* en 21 cortes + mapa de calor) y **globo geoespacial 3D** integrado.
-* Inspeccionar la jerarquía interna de cualquier nodo con minimapa, vista **Treemap** y listado filtrable de opiniones/tweets con verificación en vivo vía **X/Twitter oEmbed**.
-
----
-
-## Tabla de Contenidos
-
-1. [Cómo funciona el Frontend (Diagramas)](#cómo-funciona-el-frontend-diagramas)
-2. [Arquitectura en 3 Capas](#arquitectura-en-3-capas)
-3. [Soporte Multiplataforma (`expect` / `actual`)](#soporte-multiplataforma-expect--actual)
-4. [Estructura de Carpetas y Archivos](#estructura-de-carpetas-y-archivos)
-5. [Compilación, Tests y Ejecución](#compilación-tests-y-ejecución)
+The application connects to the [FastAPI Backend](../backend/README.md) to:
+* Authenticate users via email/password or Google using **Firebase Auth** (adapted per platform).
+* Upload CSV datasets (with automatic column detection, stance mapping, or automatic stance detection by debate topic in Stage 1) or existing `.zip` packages, tracking real-time progress across the 5-stage pipeline.
+* Explore the **polarized 2D tree** with zoom/pan, **Elasticsearch** full-text search, top branches, animated temporal evolution (21-slice timeline + activity heatmap), and an integrated **3D geospatial globe**.
+* Inspect the internal hierarchy of any node with a minimap, **Treemap** view, and filterable list of opinions/tweets with live verification via **X/Twitter oEmbed**.
 
 ---
 
-## Cómo funciona el Frontend (Diagramas)
+## Table of Contents
 
-### 1. Recorrido de Pantallas del Usuario
-Navegación principal desde el inicio de sesión hasta la exploración del árbol 2D, subárboles y globo 3D:
+1. [How the Frontend Works (Diagrams)](#how-the-frontend-works-diagrams)
+2. [3-Layer Architecture](#3-layer-architecture)
+3. [Multiplatform Support (`expect`/`actual`)](#multiplatform-support-expectactual)
+4. [Folder and File Structure](#folder-and-file-structure)
+5. [Build, Tests, and Execution](#build-tests-and-execution)
+
+---
+
+## How the Frontend Works (Diagrams)
+
+### 1. User Screen Flow
+Primary navigation from sign-in through 2D tree exploration, subtrees, and the 3D globe:
 
 ```mermaid
 flowchart LR
-    LOGIN["LoginScreen (Email o Google)"] --> LIST["StanceTreeListScreen (Mis Árboles / Comunidad)"]
+    LOGIN["LoginScreen (Email or Google)"] --> LIST["StanceTreeListScreen (My Trees / Community)"]
 
-    LIST -->|"+ Crear"| STAGE["StageSelectorScreen (Elegir etapa + CsvMappingDialog)"]
-    STAGE -->|"Subir CSV o ZIP"| PROC["ProcessingScreen (Sondeo GET /status)"]
-    PROC -->|"100% completado"| LIST
+    LIST -->|"+ Create"| STAGE["StageSelectorScreen (Pick stage + CsvMappingDialog)"]
+    STAGE -->|"Upload CSV or ZIP"| PROC["ProcessingScreen (Polls GET /status)"]
+    PROC -->|"100% completed"| LIST
 
-    LIST -->|"Visualizar"| ENTRY["EntryScreen (Grafo 2D + Timeline + Búsqueda ES)"]
-    ENTRY <-->|"Explorar subárbol / Volver al nodo"| NODE["NodeViewScreen (Jerarquía + Minimapa + Treemap)"]
+    LIST -->|"Visualize"| ENTRY["EntryScreen (2D Graph + Timeline + ES Search)"]
+    ENTRY <-->|"Explore subtree / Back to node"| NODE["NodeViewScreen (Hierarchy + Minimap + Treemap)"]
 
-    ENTRY -.->|"Modales"| ENTRY_M["GlobeWebView / NodeDetailsSheet / NodeItemsDialog / BranchDetailsDialog"]
-    NODE -.->|"Modales"| NODE_M["NodeDetailsSheet / NodeItemsDialog"]
+    ENTRY -.->|"Modals"| ENTRY_M["GlobeWebView / NodeDetailsSheet / NodeItemsDialog / BranchDetailsDialog"]
+    NODE -.->|"Modals"| NODE_M["NodeDetailsSheet / NodeItemsDialog"]
 ```
 
 ---
 
-### 2. Mapa de Capas y Dependencias
+### 2. Layer and Dependency Map
 
 ```mermaid
 flowchart LR
-    subgraph ROOT["Arranque e Inyección"]
+    subgraph ROOT["Bootstrap & DI"]
         PLAT["Entrypoints (Android / iOS / JVM / JS)"]
         APP["App.kt (HttpClient + DI)"]
     end
 
-    subgraph L1["1. Capa de Vista (ui/)"]
+    subgraph L1["1. View Layer (ui/)"]
         S_LOG["LoginScreen"]
         S_LST["StanceTreeListScreen"]
         S_STG["StageSelectorScreen + CsvMappingDialog"]
         S_PRC["ProcessingScreen"]
-        S_ENT["EntryScreen (Canvas + HUD + Timeline + Paneles)"]
+        S_ENT["EntryScreen (Canvas + HUD + Timeline + Panels)"]
         S_NOD["NodeViewScreen (HierarchyCanvas + Minimap + Treemap)"]
         COMP["ui/components (NodeDetailsSheet + NodeItemsDialog + CommonUI)"]
     end
 
-    subgraph L2["2. Capa de Lógica (state/ y domain/)"]
+    subgraph L2["2. Logic Layer (state/ & domain/)"]
         NAV["AppNavigationController"]
         C_LOG["LoginController"]
         C_LST["StanceTreeListController"]
@@ -72,14 +72,14 @@ flowchart LR
         DOM["domain/ (TreeGraphAnalyzer, TimelineEvaluator, StanceColorMapper, CsvParser, TreemapEngine)"]
     end
 
-    subgraph L3["3. Capa de Datos (data/)"]
+    subgraph L3["3. Data Layer (data/)"]
         TREP["TreeRepository -> HttpTreeRepository"]
         OEMB["TweetOEmbedService -> HttpTweetOEmbedService"]
-        AUTH["AuthRepository + GoogleAuthService (4 plataformas)"]
-        DTO["data/model + shared/ (DTOs @Serializable)"]
+        AUTH["AuthRepository + GoogleAuthService (4 platforms)"]
+        DTO["data/model + shared/ (@Serializable DTOs)"]
     end
 
-    subgraph L4["4. Configuración y Plataforma"]
+    subgraph L4["4. Config & Platform"]
         CFG["ApiConfig + HttpClientFactory"]
         PLF["GlobeWebView + FileSaver (expect/actual)"]
     end
@@ -121,32 +121,32 @@ flowchart LR
 
 ---
 
-### 3. Flujo ante cada acción del Usuario
-Recorrido desde el gesto en pantalla hasta el backend FastAPI o los servicios externos y de vuelta a la interfaz:
+### 3. Flow per User Action
+End-to-end path from user interaction to the FastAPI backend or external services and back to the UI:
 
 ```mermaid
 flowchart LR
-    A1["Iniciar sesión"] --> B1["LoginController"] --> C1["AuthRepository / GoogleAuthService"] --> D1["Firebase Auth -> userId"]
+    A1["Sign in"] --> B1["LoginController"] --> C1["AuthRepository / GoogleAuthService"] --> D1["Firebase Auth -> userId"]
 
-    A2["Listar / Publicar / Renombrar"] --> B2["StanceTreeListController"] --> C2["HttpTreeRepository"] --> D2["Backend: /trees, /publish, /rename"]
+    A2["List / Publish / Rename"] --> B2["StanceTreeListController"] --> C2["HttpTreeRepository"] --> D2["Backend: /trees, /publish, /rename"]
 
-    A3["Descargar ZIP"] --> B3["StanceTreeListController.downloadTree"] --> C3["HttpTreeRepository.downloadTree"] --> D3["FileSaver (expect/actual -> Descargas)"]
+    A3["Download ZIP"] --> B3["StanceTreeListController.downloadTree"] --> C3["HttpTreeRepository.downloadTree"] --> D3["FileSaver (expect/actual -> Downloads)"]
 
-    A4["Subir CSV"] --> B4["StageSelectorController + CsvDatasetParser"] --> C4["POST /upload-dataset -> taskId"] --> D4["ProcessingController sondea GET /status"]
+    A4["Upload CSV"] --> B4["StageSelectorController + CsvDatasetParser"] --> C4["POST /upload-dataset -> taskId"] --> D4["ProcessingController polls GET /status"]
 
-    A5["Abrir Árbol 2D"] --> B5["AppNavigationController.visualizeTree"] --> C5["GET /visualize -> TreeVisualData"] --> D5["EntryScreen + TreeGraphAnalyzer + TimelineEvaluator"]
+    A5["Open 2D Tree"] --> B5["AppNavigationController.visualizeTree"] --> C5["GET /visualize -> TreeVisualData"] --> D5["EntryScreen + TreeGraphAnalyzer + TimelineEvaluator"]
 
-    A6["Buscar palabra"] --> B6["EntryScreenController.searchTweets"] --> C6["GET /search (Elasticsearch)"] --> D6["computeAncestors -> resalta nodos en Canvas"]
+    A6["Search keyword"] --> B6["EntryScreenController.searchTweets"] --> C6["GET /search (Elasticsearch)"] --> D6["computeAncestors -> highlights nodes on Canvas"]
 
-    A7["Clic en Nodo / Ver Tweets"] --> B7["EntryScreenController / NodeViewController"] --> C7["GET /node_items + HttpTweetOEmbedService"] --> D7["NodeItemsDialog (cache oEmbed + semáforo)"]
+    A7["Click Node / View Tweets"] --> B7["EntryScreenController / NodeViewController"] --> C7["GET /node_items + HttpTweetOEmbedService"] --> D7["NodeItemsDialog (oEmbed cache + semaphore)"]
 
-    A8["Abrir Globo 3D"] --> B8["EntryScreenController.openGlobe"] --> C8["TreeRepository.getGlobeUrl"] --> D8["GlobeWebView (WebView / WKWebView / Browser)"]
+    A8["Open 3D Globe"] --> B8["EntryScreenController.openGlobe"] --> C8["TreeRepository.getGlobeUrl"] --> D8["GlobeWebView (WebView / WKWebView / Browser)"]
 ```
 
 ---
 
-### 4. Diagrama de Clases y Objetos Completo (UML)
-Vista completa de las interfaces, clases principales, repositorios, controladores y motores de dominio del frontend:
+### 4. Full Class and Object Diagram (UML)
+Complete view of frontend interfaces, core classes, repositories, controllers, and domain engines:
 
 ```mermaid
 classDiagram
@@ -361,26 +361,26 @@ classDiagram
         +computeLayout(node, area) LayoutNode
     }
 
-    %% Implementaciones de interfaces
+    %% Interface Implementations
     TreeRepository <|.. HttpTreeRepository
     TweetOEmbedService <|.. HttpTweetOEmbedService
     AuthRepository <|.. GitLiveAuthRepository
     AuthRepository <|.. JvmAuthRepository
     AuthRepository <|.. JsAuthRepository
 
-    %% Cableado en App
-    App ..> HttpClientFactory : crea cliente
+    %% App Wiring
+    App ..> HttpClientFactory : creates client
     App *-- HttpTreeRepository
     App *-- HttpTweetOEmbedService
     App --> AuthRepository
     App --> GoogleAuthService
     App *-- AppNavigationController
 
-    %% Datos y configuracion
+    %% Data & Configuration
     HttpTreeRepository ..> ApiConfig
     TreeRepository ..> TreeReference
 
-    %% Controladores -> Repositorios y Dominio
+    %% Controllers -> Repositories & Domain
     AppNavigationController --> TreeRepository
     LoginController --> AuthRepository
     LoginController --> GoogleAuthService
@@ -394,85 +394,85 @@ classDiagram
     NodeViewController --> TreeRepository
     NodeViewController ..> TreeGraphAnalyzer
 
-    %% Relaciones de Dominio
+    %% Domain Relationships
     TimelineEvaluator ..> TreeGraphAnalyzer
     TreemapLayoutEngine ..> TreemapHierarchyBuilder
 ```
 
 ---
 
-## Arquitectura en 3 Capas
+## 3-Layer Architecture
 
-| Capa | Paquetes | Qué hace |
+| Layer | Packages | Responsibilities |
 | :--- | :--- | :--- |
-| **1. Vista (`ui/`)** | `ui/theme`, `ui/components`, `ui/screens/*` | Dibuja pantallas, Canvas 2D, paneles de control, reproductor de timeline, minimapa, Treemap y diálogos. Nunca hace peticiones HTTP directas. |
-| **2. Lógica (`state/` + `domain/`)** | `state/`, `domain/tree`, `domain/csv`, `domain/treemap` | `state/` agrupa pares `State + Controller` que reaccionan a las acciones del usuario; `domain/` contiene algoritmos puros testeables sin red ni UI (topología, timeline, colores de postura/heatmap, parser CSV, layout Treemap). |
-| **3. Datos (`data/` + `shared/`)** | `data/model`, `data/repository`, `data/auth`, `shared/` | Contratos e implementaciones Ktor hacia el backend FastAPI (`HttpTreeRepository`), verificación oEmbed de X/Twitter con semáforo de 3 permisos y backoff exponencial (`HttpTweetOEmbedService`), adaptadores de autenticación y DTOs `@Serializable`. |
+| **1. View (`ui/`)** | `ui/theme`, `ui/components`, `ui/screens/*` | Renders screens, 2D Canvas, control panels, timeline player, minimap, Treemap, and dialogs. Never performs direct HTTP calls. |
+| **2. Logic (`state/` + `domain/`)** | `state/`, `domain/tree`, `domain/csv`, `domain/treemap` | `state/` groups `State + Controller` pairs reacting to user actions; `domain/` contains pure, unit-testable algorithms without UI or network dependencies (topology, timeline, stance/heatmap colors, CSV parser, Treemap layout). |
+| **3. Data (`data/` + `shared/`)** | `data/model`, `data/repository`, `data/auth`, `shared/` | Ktor contracts and implementations for the FastAPI backend (`HttpTreeRepository`), X/Twitter oEmbed verification with a 3-permit semaphore and exponential backoff (`HttpTweetOEmbedService`), auth adapters, and `@Serializable` DTOs. |
 
 ---
 
-## Soporte Multiplataforma (`expect` / `actual`)
+## Multiplatform Support (`expect`/`actual`)
 
-Toda la lógica y las pantallas viven en `composeApp/src/commonMain`. Cada plataforma aporta únicamente su punto de entrada y 4 integraciones nativas:
+All shared logic and screens live in `composeApp/src/commonMain`. Each platform provides only its entry point and 4 native integrations:
 
-| Plataforma | Punto de entrada | Autenticación (`AuthRepository` + Google) | URL del Backend (`ApiConfig`) | Globo 3D (`GlobeWebView`) | Descarga (`FileSaver`) |
+| Platform | Entry Point | Authentication (`AuthRepository` + Google) | Backend URL (`ApiConfig`) | 3D Globe (`GlobeWebView`) | Download (`FileSaver`) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Android** | [`androidApp/.../MainActivity.kt`](./androidApp/src/main/kotlin/com/example/stancetrees/MainActivity.kt) | `GitLiveAuthRepository` + `AndroidGoogleAuthService` (Credential Manager) | `ApiConfig.android.kt` | Android `WebView` | `MediaStore` / Downloads |
-| **iOS** | [`composeApp/src/iosMain/.../MainViewController.kt`](./composeApp/src/iosMain/kotlin/com/example/stancetrees/MainViewController.kt) | `GitLiveAuthRepository` + `IosGoogleAuthService` (bridge Swift) | `ApiConfig.ios.kt` | `WKWebView` | `NSFileManager` (`FileSaver.native.kt`) |
-| **Desktop (JVM)** | [`composeApp/src/jvmMain/.../main.kt`](./composeApp/src/jvmMain/kotlin/com/example/stancetrees/main.kt) | `JvmAuthRepository` (Firebase REST) + `DesktopGoogleAuthService` (OAuth loopback) | `JvmAppConfig.kt` (`polviz.properties` / env) | Navegador del sistema | `~/Downloads` |
-| **Web (JS)** | [`composeApp/src/jsMain/.../main.kt`](./composeApp/src/jsMain/kotlin/com/example/stancetrees/main.kt) | `JsAuthRepository` + `JsGoogleAuthService` (Firebase Web SDK) | `ApiConfig.js.kt` | Ventana / iframe | Descarga vía Blob |
+| **iOS** | [`composeApp/src/iosMain/.../MainViewController.kt`](./composeApp/src/iosMain/kotlin/com/example/stancetrees/MainViewController.kt) | `GitLiveAuthRepository` + `IosGoogleAuthService` (Swift bridge) | `ApiConfig.ios.kt` | `WKWebView` | `NSFileManager` (`FileSaver.native.kt`) |
+| **Desktop (JVM)** | [`composeApp/src/jvmMain/.../main.kt`](./composeApp/src/jvmMain/kotlin/com/example/stancetrees/main.kt) | `JvmAuthRepository` (Firebase REST) + `DesktopGoogleAuthService` (OAuth loopback) | `JvmAppConfig.kt` (`polviz.properties` / env) | System browser | `~/Downloads` |
+| **Web (JS)** | [`composeApp/src/jsMain/.../main.kt`](./composeApp/src/jsMain/kotlin/com/example/stancetrees/main.kt) | `JsAuthRepository` + `JsGoogleAuthService` (Firebase Web SDK) | `ApiConfig.js.kt` | Window / iframe | Blob download |
 
 ---
 
-## Estructura de Carpetas y Archivos
+## Folder and File Structure
 
 ```text
 frontend/
-├── build.gradle.kts                         # Plugins Gradle del proyecto
-├── settings.gradle.kts                      # Módulos: :shared, :composeApp, :androidApp
-├── gradle/libs.versions.toml                # Catálogo centralizado de versiones
-├── polviz.properties.example                # Plantilla de configuración local para Desktop (JVM)
+├── build.gradle.kts                         # Project Gradle plugins
+├── settings.gradle.kts                      # Modules: :shared, :composeApp, :androidApp
+├── gradle/libs.versions.toml                # Centralized version catalog
+├── polviz.properties.example                # Local config template for Desktop (JVM)
 │
-├── shared/                                  # Modelos DTO puros compartidos (@Serializable)
+├── shared/                                  # Pure shared DTO models (@Serializable)
 │   └── src/commonMain/.../shared/
-│       ├── Node.kt                          # Node y NodeResponse
-│       └── TreeVisualData.kt                # TreeVisualData y BranchSummary
+│       ├── Node.kt                          # Node and NodeResponse
+│       └── TreeVisualData.kt                # TreeVisualData and BranchSummary
 │
-├── androidApp/                              # Aplicación Android (MainActivity + Credential Manager)
+├── androidApp/                              # Android application (MainActivity + Credential Manager)
 │   └── src/main/.../
 │       ├── MainActivity.kt
 │       └── data/auth/AndroidGoogleAuthService.kt
 │
-├── iosApp/                                  # Proyecto Xcode / SwiftUI + CocoaPods
+├── iosApp/                                  # Xcode / SwiftUI project + CocoaPods
 │
 └── composeApp/src/
-    ├── commonMain/.../stancetrees/          # Código compartido por las 4 plataformas
-    │   ├── App.kt                           # Raíz: crea HttpClient, repositorios y enruta pantallas
+    ├── commonMain/.../stancetrees/          # Code shared across all 4 platforms
+    │   ├── App.kt                           # Root: creates HttpClient, repositories, and screen routing
     │   ├── config/
     │   │   ├── ApiConfig.kt                 # expect fun resolveApiBaseUrl()
-    │   │   └── HttpClientFactory.kt         # Configuración única de Ktor HttpClient y Json
+    │   │   └── HttpClientFactory.kt         # Centralized Ktor HttpClient and Json configuration
     │   ├── platform/
     │   │   ├── GlobeWebView.kt              # expect @Composable GlobeWebView
     │   │   └── FileSaver.kt                 # expect fun saveFileToDownloads
     │   ├── data/
-    │   │   ├── model/TreeApiModels.kt       # TreeReference, TreeSource y DTOs de la API
+    │   │   ├── model/TreeApiModels.kt       # TreeReference, TreeSource, and API DTOs
     │   │   ├── repository/
-    │   │   │   ├── TreeRepository.kt        # Interfaz de acceso al backend
-    │   │   │   ├── HttpTreeRepository.kt    # Implementación Ktor contra FastAPI
-    │   │   │   └── TweetOEmbedService.kt    # Cliente X/Twitter oEmbed con semáforo y backoff
+    │   │   │   ├── TreeRepository.kt        # Backend access interface
+    │   │   │   ├── HttpTreeRepository.kt    # Ktor implementation for FastAPI
+    │   │   │   └── TweetOEmbedService.kt    # X/Twitter oEmbed client with semaphore and backoff
     │   │   └── auth/
-    │   │       ├── AuthRepository.kt        # Interfaz de autenticación
-    │   │       ├── GoogleAuthService.kt     # Interfaz de Google Sign-In
-    │   │       ├── GitLiveAuthRepository.kt # Implementación compartida para Android e iOS
-    │   │       └── AuthErrorMapper.kt       # Traducción de errores Firebase
+    │   │       ├── AuthRepository.kt        # Authentication interface
+    │   │       ├── GoogleAuthService.kt     # Google Sign-In interface
+    │   │       ├── GitLiveAuthRepository.kt # Shared implementation for Android and iOS
+    │   │       └── AuthErrorMapper.kt       # Firebase error mapping
     │   ├── domain/
     │   │   ├── tree/
-    │   │   │   ├── TreeGraphAnalyzer.kt     # Topología, ancestros, ramas principales y niveles
-    │   │   │   ├── TimelineEvaluator.kt     # Crecimiento, animación, postura temporal y heatmap
-    │   │   │   └── StanceColorMapper.kt     # Colores Pro/Neutral/Anti y escala de mapa de calor
-    │   │   ├── csv/CsvDatasetParser.kt      # Parser CSV, autodetección e inferencia
-    │   │   └── treemap/TreemapEngine.kt     # Jerarquía ponderada y subdivisión 2D
-    │   ├── state/                           # 7 controladores + estados observables Compose
+    │   │   │   ├── TreeGraphAnalyzer.kt     # Topology, ancestors, top branches, and hierarchy levels
+    │   │   │   ├── TimelineEvaluator.kt     # Growth, animation, temporal stance, and heatmap
+    │   │   │   └── StanceColorMapper.kt     # Pro/Neutral/Anti colors and heatmap scale
+    │   │   ├── csv/CsvDatasetParser.kt      # CSV parser, auto-detection, and stance inference
+    │   │   └── treemap/TreemapEngine.kt     # Weighted hierarchy and 2D subdivision
+    │   ├── state/                           # 7 controllers + observable Compose states
     │   │   ├── AppNavigationController.kt
     │   │   ├── LoginController.kt
     │   │   ├── TreeListController.kt
@@ -483,45 +483,45 @@ frontend/
     │   └── ui/
     │       ├── theme/                       # AppTheme.kt, AppIcons.kt
     │       ├── components/                  # CommonUiComponents, NodeDetailsSheet, NodeItemsDialog
-    │       └── screens/                     # login, list, stage, processing, entry (6 archivos), node, treemap
-    ├── commonTest/.../FrontendDomainTest.kt # Tests unitarios de lógica pura (dominio y auth mapper)
-    ├── androidMain/                         # actual Android
-    ├── iosMain/ + nativeMain/               # actual iOS
-    ├── jvmMain/                             # actual Desktop (JVM)
-    └── jsMain/ + webMain/                   # actual Web (JS)
+    │       └── screens/                     # login, list, stage, processing, entry (6 files), node, treemap
+    ├── commonTest/.../FrontendDomainTest.kt # Unit tests for pure logic (domain and auth mapper)
+    ├── androidMain/                         # Android actual implementations
+    ├── iosMain/ + nativeMain/               # iOS actual implementations
+    ├── jvmMain/                             # Desktop (JVM) actual implementations
+    └── jsMain/ + webMain/                   # Web (JS) actual implementations
 ```
 
 ---
 
-## Compilación, Tests y Ejecución
+## Build, Tests, and Execution
 
-Abrí la carpeta `frontend/` en **Android Studio** o ejecutá los comandos Gradle desde `frontend/`:
+Open the `frontend/` folder in **Android Studio** or run the Gradle commands below from `frontend/`:
 
-### Correr los tests unitarios
+### Run Unit Tests
 ```bash
 cd frontend
 ./gradlew :shared:jvmTest :composeApp:jvmTest
 ```
 
-### Ejecutar en Desktop (JVM)
+### Run on Desktop (JVM)
 ```bash
 cd frontend
 ./gradlew :composeApp:run
 ```
 
-### Ejecutar en Web (JS)
+### Run on Web (JS)
 ```bash
 cd frontend
 ./gradlew :composeApp:jsBrowserDevelopmentRun
 ```
 
-### Compilar Android (Debug APK)
+### Build Android (Debug APK)
 ```bash
 cd frontend
 ./gradlew :androidApp:assembleDebug
 ```
 
-### Compilar todas las plataformas a la vez
+### Compile All Platforms at Once
 ```bash
 cd frontend
 ./gradlew :shared:compileKotlinJvm :composeApp:compileKotlinJvm :androidApp:compileDebugKotlin :composeApp:compileKotlinJs :composeApp:compileKotlinIosSimulatorArm64

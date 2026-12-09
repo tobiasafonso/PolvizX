@@ -1,5 +1,5 @@
-# Configuracion local de PolvizX / StanceTrees Desktop (JVM)
-# Copiar como polviz.properties y completar con credenciales reales.
+# Local configuration for PolvizX / StanceTrees Desktop (JVM)
+# Copy as polviz.properties and fill in with real credentials.
 POLVIZ_API_URL=http://127.0.0.1:8000
 FIREBASE_API_KEY=your_firebase_web_api_key
 GOOGLE_CLIENT_ID=your_google_oauth_client_id

@@ -1,56 +1,56 @@
 # PolvizX / StanceTrees — Backend API
 
-Backend modular en **Python / FastAPI** para construir, almacenar, buscar y visualizar **Árboles de Posturas (*Stance Trees*)** a partir de colecciones de opiniones o tweets.
+Modular **Python / FastAPI** backend for building, storing, searching, and visualizing **Stance Trees** from collections of opinions or tweets.
 
-A partir de un archivo CSV de opiniones, el sistema ejecuta un **pipeline de 5 etapas** que combina:
-* **MinHash LSH** para deduplicación léxica rápida.
-* **SBERT + RAPIDS cuML (`cuUMAP` / `cuHDBSCAN`) + BERTopic en GPU NVIDIA** para descubrir y jerarquizar los temas del debate:
-  * **SBERT (`SentenceTransformer`)** convierte cada opinión en un vector numérico de 384 dimensiones que captura su significado semántico.
-  * **`cuUMAP` (RAPIDS cuML)** reduce esos vectores de 384 a 5 dimensiones preservando vecindarios semánticos, evitando la maldición de la dimensionalidad.
-  * **`cuHDBSCAN` (RAPIDS cuML)** agrupa los vectores cercanos en clusters por densidad y separa como ruido (`Topic = -1`) las opiniones aisladas.
-  * **BERTopic** nombra cada cluster con sus palabras clave más representativas y los une progresivamente en un árbol jerárquico (dendrograma) polarizado por postura.
-* **Ollama (Gemma)** para síntesis argumental de tópicos hoja y síntesis global *bottom-up* de ramas internas.
-* **TimelineEngine** (21 percentiles + densidad temporal) y **GeoDataService** (clustering geoespacial ~11 km + globo 3D WebGL).
-* **Elasticsearch** para búsqueda textual instantánea sobre los tópicos y el globo 3D.
-
----
-
-## Tabla de Contenidos
-
-1. [Cómo funciona el Backend (Diagramas)](#cómo-funciona-el-backend-diagramas)
-2. [Las 5 Etapas del Pipeline](#las-5-etapas-del-pipeline)
-3. [Estructura de Carpetas y Archivos](#estructura-de-carpetas-y-archivos)
-4. [Formato del Paquete `StanceTree_{id}.zip`](#formato-del-paquete-stancetree_idzip)
-5. [Formato de Entrada (CSV y `mapping_config`)](#formato-de-entrada-csv-y-mapping_config)
-6. [Referencia de Endpoints REST y Ejemplos JSON](#referencia-de-endpoints-rest-y-ejemplos-json)
-7. [Variables de Entorno (`config.py`)](#variables-de-entorno-configpy)
-8. [Instalación y Ejecución](#instalación-y-ejecución)
+Given an input CSV file of opinions, the system runs a **5-stage pipeline** combining:
+* **MinHash LSH** for fast lexical deduplication.
+* **SBERT + RAPIDS cuML (`cuUMAP` / `cuHDBSCAN`) + BERTopic on NVIDIA GPU** to discover and organize debate topics hierarchically:
+  * **SBERT (`SentenceTransformer`)** encodes each opinion into a 384-dimensional semantic vector.
+  * **`cuUMAP` (RAPIDS cuML)** reduces those vectors from 384 to 5 dimensions while preserving semantic neighborhoods, mitigating the curse of dimensionality.
+  * **`cuHDBSCAN` (RAPIDS cuML)** clusters dense regions of vectors and separates isolated opinions as noise (`Topic = -1`).
+  * **BERTopic** labels each cluster with its most representative keywords and iteratively merges them into a polarized hierarchical tree (dendrogram).
+* **Ollama (Gemma)** for leaf-topic argument synthesis and bottom-up global synthesis of internal branches.
+* **TimelineEngine** (21 percentile slices + temporal density) and **GeoDataService** (~11 km geospatial clustering + WebGL 3D globe).
+* **Elasticsearch** for instant full-text search across topics and the 3D globe.
 
 ---
 
-## Cómo funciona el Backend (Diagramas)
+## Table of Contents
 
-### 1. Flujo del Pipeline (`PipelineContext`, Etapa 1 → 5)
-Resumen del recorrido desde el CSV de entrada hasta el árbol empaquetado e indexado:
+1. [How the Backend Works (Diagrams)](#how-the-backend-works-diagrams)
+2. [The 5 Pipeline Stages](#the-5-pipeline-stages)
+3. [Folder and File Structure](#folder-and-file-structure)
+4. [`StanceTree_{id}.zip` Package Format](#stancetree_idzip-package-format)
+5. [Input Format (CSV and `mapping_config`)](#input-format-csv-and-mapping_config)
+6. [REST Endpoint Reference and JSON Examples](#rest-endpoint-reference-and-json-examples)
+7. [Environment Variables (`config.py`)](#environment-variables-configpy)
+8. [Installation and Execution](#installation-and-execution)
+
+---
+
+## How the Backend Works (Diagrams)
+
+### 1. Pipeline Flow (`PipelineContext`, Stages 1 → 5)
+End-to-end overview from the input CSV to the packaged stance tree and Elasticsearch index:
 
 ```mermaid
 flowchart LR
     CSV["CSV + mapping"] --> S1["1. Collection (MinHash LSH)"]
     S1 --> S2["2. Stance (Pro / Anti)"]
     S2 --> S3["3. Topic Modeling (GPU + Timeline + Geo)"]
-    S3 --> S4["4. Argument Synthesis (LLM hojas)"]
-    S4 --> S5["5. Tree Construction (LLM ramas + ZIP)"]
+    S3 --> S4["4. Argument Synthesis (LLM leaves)"]
+    S4 --> S5["5. Tree Construction (LLM branches + ZIP)"]
     S5 --> ZIP[("StanceTree.zip")]
     S5 --> ES[("Elasticsearch")]
 ```
 
 ---
 
-### 2. Mapa de Capas y Dependencias
+### 2. Layer and Dependency Map
 
 ```mermaid
 flowchart LR
-    subgraph L1["1. Entrada HTTP (routers/)"]
+    subgraph L1["1. HTTP Entry (routers/)"]
         R_DS["datasets_router.py"]
         R_TR["trees_router.py"]
         R_PU["public_router.py"]
@@ -58,13 +58,13 @@ flowchart LR
         R_SE["search_router.py"]
     end
 
-    subgraph L2["2. Orquestación y Pipeline"]
+    subgraph L2["2. Orchestration & Pipeline"]
         TPS["topic_pipeline_service.py"]
-        ORCH["orchestrator.py (Lock GPU + JOBS)"]
+        ORCH["orchestrator.py (GPU Lock + JOBS)"]
         STG["stage1..stage5 + context.py"]
     end
 
-    subgraph L3["3. Servicios de Dominio (services/)"]
+    subgraph L3["3. Domain Services (services/)"]
         TLS["tree_layout_service.py"]
         GEO["geo_service.py"]
         ESS["elasticsearch_service.py"]
@@ -74,7 +74,7 @@ flowchart LR
         DED["deduplication_service.py"]
     end
 
-    subgraph L4["4. Datos y Disco (models/ + repositories/)"]
+    subgraph L4["4. Data & Storage (models/ + repositories/)"]
         ARC["archive.py (StanceTreeArchive)"]
         TDW["dataset_wrapper.py (TweetDataset)"]
         REP["tree_repository.py (TreeRepository)"]
@@ -113,36 +113,36 @@ flowchart LR
 
 ---
 
-### 3. Flujo de Lectura ante cada acción en el Cliente
+### 3. Read Flow per Client Action
 
 ```mermaid
 flowchart LR
-    U1["Abrir Árbol"] --> E1["GET /visualize/{file}"] --> M1["TreeLayoutService.process_visual_data"]
+    U1["Open Tree"] --> E1["GET /visualize/{file}"] --> M1["TreeLayoutService.process_visual_data"]
     M1 --> Z1["ZIP: hierarchical_topics + arguments + metadata + timeline"]
 
-    U2["Clic en Nodo"] --> E2["GET /node_details/{file}/{id}"] --> M2["TreeLayoutService.process_node_details"]
-    M2 --> Z2["ZIP: hierarchical_topics + arguments (DFS hojas + % posturas)"]
+    U2["Click Node"] --> E2["GET /node_details/{file}/{id}"] --> M2["TreeLayoutService.process_node_details"]
+    M2 --> Z2["ZIP: hierarchical_topics + arguments (leaf DFS + stance %)"]
 
-    U3["Ver Opiniones"] --> E3["GET /node_items/{file}/{id}"] --> M3["TreeLayoutService.process_node_items"]
+    U3["View Opinions"] --> E3["GET /node_items/{file}/{id}"] --> M3["TreeLayoutService.process_node_items"]
     M3 --> Z3["ZIP: dataset_processed + hierarchical_topics"]
 
-    U4["Buscar Palabra"] --> E4["GET /search/{file}?q="] --> M4["ElasticsearchService.search_topic_ids"]
-    M4 --> ES1[("ES: agregación por topic_id")]
+    U4["Search Keyword"] --> E4["GET /search/{file}?q="] --> M4["ElasticsearchService.search_topic_ids"]
+    M4 --> ES1[("ES: aggregation by topic_id")]
 
-    U5["Abrir Globo 3D"] --> E5["GET /geodata/{file}"] --> M5["StanceTreeArchive.get_geodata"]
-    M5 --> Z5["ZIP: geodata.json (cacheado)"]
+    U5["Open 3D Globe"] --> E5["GET /geodata/{file}"] --> M5["StanceTreeArchive.get_geodata"]
+    M5 --> Z5["ZIP: geodata.json (cached)"]
 
-    U6["Buscar en Globo 3D"] --> E6["GET /geosearch/{file}?q="] --> M6["GeoDataService.get_geodata_search_response"]
-    M6 --> ES2[("ES: textos coincidentes -> filtra dataset_processed")]
+    U6["Search on 3D Globe"] --> E6["GET /geosearch/{file}?q="] --> M6["GeoDataService.get_geodata_search_response"]
+    M6 --> ES2[("ES: matching texts -> filter dataset_processed")]
 
-    U7["Renombrar / Publicar"] --> E7["POST /rename o /publish"] --> M7["TreeRepository"]
-    M7 --> SYNC["Actualiza .zip en disco + sincroniza índice en ES"]
+    U7["Rename / Publish"] --> E7["POST /rename or /publish"] --> M7["TreeRepository"]
+    M7 --> SYNC["Updates .zip on disk + syncs ES index"]
 ```
 
 ---
 
-### 4. Diagrama de Clases y Objetos Completo (UML)
-Vista completa de las clases del backend, sus atributos principales, métodos y relaciones:
+### 4. Full Class and Object Diagram (UML)
+Complete view of backend classes, key attributes, methods, and relationships:
 
 ```mermaid
 classDiagram
@@ -221,7 +221,7 @@ classDiagram
         -_fit_topic_model(ctx, docs)
         -_expand_topics_to_duplicates(ctx)
         -_build_polarized_hierarchy(ctx, model, docs, map)
-        -_extract_leaf_arguments(model, map)
+        -_extract_leaf_arguments(ctx, model, emb_model, embs, map)
         -_build_timeline(ctx) str
     }
 
@@ -319,17 +319,17 @@ classDiagram
         +geo_cols() Tuple
     }
 
-    %% Composición del Pipeline
+    %% Pipeline Composition
     TopicPipelineService *-- PipelineOrchestrator
     PipelineOrchestrator *-- Stage1OpinionCollection
     PipelineOrchestrator *-- Stage2StanceDetection
     PipelineOrchestrator *-- Stage3TopicModeling
     PipelineOrchestrator *-- Stage4ArgumentSynthesis
     PipelineOrchestrator *-- Stage5TreeConstruction
-    PipelineOrchestrator ..> PipelineContext : crea y pasa
-    PipelineOrchestrator ..> StanceTreeArchive : lee en stage 3
+    PipelineOrchestrator ..> PipelineContext : creates and passes
+    PipelineOrchestrator ..> StanceTreeArchive : reads in stage 3
 
-    %% Dependencias de las Etapas
+    %% Stage Dependencies
     Stage1OpinionCollection *-- MinHashDeduplicator
     Stage1OpinionCollection ..> TweetDataset
     Stage2StanceDetection ..> TweetDataset
@@ -344,7 +344,7 @@ classDiagram
     Stage5TreeConstruction ..> TreeRepository
     Stage5TreeConstruction ..> ElasticsearchService
 
-    %% Dependencias de Servicios y Persistencia
+    %% Service and Persistence Dependencies
     TreeLayoutService ..> StanceTreeArchive
     TreeLayoutService ..> TweetDataset
     GeoDataService ..> StanceTreeArchive
@@ -354,7 +354,7 @@ classDiagram
     ElasticsearchService ..> TweetDataset
     TreeRepository ..> ElasticsearchService
 
-    %% Configuración
+    %% Configuration
     TreeRepository ..> Settings
     GeoDataService ..> Settings
     ElasticsearchService ..> Settings
@@ -363,96 +363,96 @@ classDiagram
 
 ---
 
-## Las 5 Etapas del Pipeline
+## The 5 Pipeline Stages
 
-El procesamiento corre en segundo plano coordinado por [`PipelineOrchestrator`](./pipeline/orchestrator.py) (protegido con un `threading.Lock` para evitar colisiones de VRAM cuando llegan dos datasets a la vez) pasando una instancia compartida de [`PipelineContext`](./pipeline/context.py):
+Processing runs in the background coordinated by [`PipelineOrchestrator`](./pipeline/orchestrator.py) (serialized with a `threading.Lock` to prevent GPU VRAM collisions when multiple datasets arrive concurrently) passing a shared [`PipelineContext`](./pipeline/context.py) instance:
 
-| Etapa | Archivo | Progreso | Qué hace en concreto |
+| Stage | File | Progress | Responsibilities |
 | :---: | :--- | :---: | :--- |
-| **1** | [`stage1_collection.py`](./pipeline/stage1_collection.py) | `2% → 15%` | **Topic-guided opinion collection:** lee el CSV, normaliza columnas vía `TweetDataset.apply_mapping`, filtra opiniones cortas (`<= 10` chars) y deduplica retweets/copias con `MinHashDeduplicator` (shingles de 5 chars, 128 permutaciones, Jaccard ≥ 0.8), devolviendo `df_unique` y `expand_map`. |
-| **2** | [`stage2_stance_detection.py`](./pipeline/stage2_stance_detection.py) | `16% → 25%` | **Stance detection:** si el CSV ya trae columna de postura (`2.0` Pro / `1.0` Neutral / `0.0` Anti), la usa directo; si no trae columna y se indicó `stanceTarget`, ejecuta **Teacher–Student** vía `StanceDetectionService` (el LLM clasifica muestras aleatorias hasta juntar ≥150 Pro y ≥150 Anti con tope de 1.500, entrena **SetFit** balanceado a máx. 150/clase y predice el resto propagando por `expand_map`). Luego inyecta `' Stance_Pro'` / `' Stance_Anti'` solo en `df_unique['full_text']`. |
-| **3** | [`stage3_topic_modeling.py`](./pipeline/stage3_topic_modeling.py) | `30% → 80%` | **Topic modeling & polarization analysis:** genera embeddings con SBERT en CUDA, reduce de 384D a 5D con `cuUMAP` (`metric="cosine"`, `min_dist=0.0`), agrupa con `cuHDBSCAN`, entrena `BERTopic` (`KeyBERTInspired`), propaga tópicos a duplicados con `expand_map`, construye el dendrograma polarizado (`Color` en `0.0..1.0`), extrae y limpia `op1`–`op3`, libera VRAM, calcula los 21 cortes del timeline (`searchsorted` + `cumsum`) y precomputa `geodata_res`. |
-| **4** | [`stage4_argument_synthesis.py`](./pipeline/stage4_argument_synthesis.py) | `82% → 89%` | **LLM-based argument synthesis:** si Ollama está activo, envía `op1`, `op2`, `op3` de cada tópico hoja a Gemma para generar un resumen conciso de 1–2 oraciones en `argument_gemma`. |
-| **5** | [`stage5_tree_construction.py`](./pipeline/stage5_tree_construction.py) | `90% → 100%` | **Stance tree construction:** sintetiza *bottom-up* (ordenado por `Distance` ascendente) los argumentos globales de cada rama interna combinando sus hijos, empaqueta el archivo `StanceTree_{task_id[:8]}.zip` e indexa `ctx.df` en Elasticsearch. |
+| **1** | [`stage1_collection.py`](./pipeline/stage1_collection.py) | `2% → 15%` | **Topic-guided opinion collection:** reads the CSV, normalizes columns via `TweetDataset.apply_mapping`, filters out short opinions (`<= 10` chars), and deduplicates retweets/copies with `MinHashDeduplicator` (5-char shingles, 128 permutations, Jaccard ≥ 0.8), producing `df_unique` and `expand_map`. |
+| **2** | [`stage2_stance_detection.py`](./pipeline/stage2_stance_detection.py) | `16% → 25%` | **Stance detection:** if the CSV already provides a stance column (`2.0` Pro / `1.0` Neutral / `0.0` Anti), uses it directly; if no column is provided and `stanceTarget` is set, runs a **Teacher–Student** flow via `StanceDetectionService` (the LLM labels random samples until reaching ≥150 Pro and ≥150 Anti with a 1,500 safety cap, trains a balanced **SetFit** model capped at 150/class, and predicts the remaining opinions, propagating via `expand_map`). Then injects `' Stance_Pro'` / `' Stance_Anti'` into `df_unique['full_text']`. |
+| **3** | [`stage3_topic_modeling.py`](./pipeline/stage3_topic_modeling.py) | `30% → 80%` | **Topic modeling & polarization analysis:** computes SBERT embeddings on CUDA, reduces from 384D to 5D with `cuUMAP` (`metric="cosine"`, `min_dist=0.0`), clusters with `cuHDBSCAN`, fits `BERTopic` (`KeyBERTInspired` + adaptive `min_df`), expands topics to duplicates via `expand_map`, builds the polarized dendrogram (`Color` in `0.0..1.0`), selects 3 diverse representative opinions (`op1`–`op3`) per leaf, frees GPU VRAM, computes the 21 timeline slices (`searchsorted` + `cumsum`), and precomputes `geodata_res`. |
+| **4** | [`stage4_argument_synthesis.py`](./pipeline/stage4_argument_synthesis.py) | `82% → 89%` | **LLM-based argument synthesis:** when Ollama is available, sends `op1`, `op2`, `op3` of each leaf topic to Gemma (`gemma3:4b`) using stance-specific 1-shot prompts to synthesize a concise passive-voice argument (`global_argument` JSON) stored in `argument_gemma`. |
+| **5** | [`stage5_tree_construction.py`](./pipeline/stage5_tree_construction.py) | `90% → 100%` | **Stance tree construction:** synthesizes internal branch arguments bottom-up (ordered by ascending `Distance`) by combining child arguments in passive voice, packages `StanceTree_{task_id[:8]}.zip`, and indexes `ctx.df` in Elasticsearch. |
 
-> **Modo `stage="3"`:** permite subir un `.zip` ya generado para re-ejecutar únicamente **Stage 4 → Stage 5** (regenerando la síntesis LLM sin volver a correr BERTopic en GPU).
+> **`stage="3"` mode:** lets you upload an existing `.zip` to re-run only **Stage 4 → Stage 5** (regenerating LLM argument synthesis without re-running GPU BERTopic).
 
 ---
 
-## Estructura de Carpetas y Archivos
+## Folder and File Structure
 
 ```text
 backend/
-├── main.py                          # Punto de entrada FastAPI, lifespan, CORS y GET /
-├── config.py                        # Configuración centralizada (Settings / .env)
-├── requirements.txt                 # Dependencias Python
-├── Dockerfile                       # Imagen GPU (PyTorch CUDA 12.4 + RAPIDS cuML)
-├── .env.example                     # Plantilla de variables de entorno
+├── main.py                          # FastAPI entry point, lifespan, CORS, and GET /
+├── config.py                        # Centralized settings (Settings / .env)
+├── requirements.txt                 # Python dependencies
+├── Dockerfile                       # GPU image (PyTorch CUDA 12.4 + RAPIDS cuML)
+├── .env.example                     # Environment variables template
 │
-├── pipeline/                        # Motor modular de 5 etapas
-│   ├── context.py                   # PipelineContext: estado compartido en memoria
-│   ├── orchestrator.py              # PipelineOrchestrator, JOBS, lock GPU y cleanup
-│   ├── stage1_collection.py         # Etapa 1: Ingesta CSV y deduplicación MinHash
-│   ├── stage2_stance_detection.py   # Etapa 2: Detección e inyección semántica de postura
-│   ├── stage3_topic_modeling.py     # Etapa 3: SBERT, cuML, BERTopic, Timeline y Geodatos
-│   ├── stage4_argument_synthesis.py # Etapa 4: Síntesis argumental de hojas (LLM)
-│   └── stage5_tree_construction.py  # Etapa 5: Síntesis de ramas, ZIP e indexación ES
+├── pipeline/                        # Modular 5-stage engine
+│   ├── context.py                   # PipelineContext: shared in-memory state
+│   ├── orchestrator.py              # PipelineOrchestrator, JOBS, GPU lock, and cleanup
+│   ├── stage1_collection.py         # Stage 1: CSV ingestion and MinHash deduplication
+│   ├── stage2_stance_detection.py   # Stage 2: Stance detection and semantic injection
+│   ├── stage3_topic_modeling.py     # Stage 3: SBERT, cuML, BERTopic, Timeline, and Geodata
+│   ├── stage4_argument_synthesis.py # Stage 4: Leaf argument synthesis (LLM)
+│   └── stage5_tree_construction.py  # Stage 5: Branch synthesis, ZIP packaging, and ES indexing
 │
-├── routers/                         # Controladores REST (sin lógica de negocio)
+├── routers/                         # REST controllers (no business logic)
 │   ├── datasets_router.py           # POST /upload-dataset, GET /status/{task_id}
-│   ├── trees_router.py              # Listado, descarga, layout, jerarquía, detalles, ítems y rename
-│   ├── public_router.py             # Catálogo comunidad y publicación/despublicación
-│   ├── geo_router.py                # Globo 3D HTML, geodatos cacheados y geo-búsqueda
-│   └── search_router.py             # Búsqueda textual en Elasticsearch y reindexación
+│   ├── trees_router.py              # Listing, download, layout, hierarchy, details, items, and rename
+│   ├── public_router.py             # Community catalog and publish/unpublish endpoints
+│   ├── geo_router.py                # Interactive 3D globe HTML, cached geodata, and geo-search
+│   └── search_router.py             # Elasticsearch full-text search and reindexing
 │
-├── services/                        # Servicios de dominio reutilizables
-│   ├── tree_layout_service.py       # Layout 2D in-order, DFS de hojas, BFS, detalles e ítems
-│   ├── geo_service.py               # Clustering geográfico (~11 km), timeline y render globo
-│   ├── elasticsearch_service.py     # Índices ES, bulk indexing, búsquedas y sincronización
-│   ├── llm_service.py               # Cliente Ollama / llama-cpp (Gemma / Llama)
-│   ├── stance_detection_service.py  # Detección automática de postura (Teacher LLM + Student SetFit)
-│   ├── timeline_engine.py           # 21 percentiles, densidades (1/Δt) y etiquetas UTC
-│   ├── deduplication_service.py     # Shingles (k=5) + MinHashLSH
-│   └── topic_pipeline_service.py    # Fachada hacia PipelineOrchestrator
+├── services/                        # Reusable domain services
+│   ├── tree_layout_service.py       # 2D in-order layout, leaf DFS, BFS, node details, and items
+│   ├── geo_service.py               # Spatial clustering (~11 km), timeline, and globe renderer
+│   ├── elasticsearch_service.py     # ES indices, bulk indexing, search, and synchronization
+│   ├── llm_service.py               # Ollama / llama-cpp client (Gemma / Llama / DeepSeek)
+│   ├── stance_detection_service.py  # Automatic stance detection (Teacher LLM + Student SetFit)
+│   ├── timeline_engine.py           # 21 percentiles, temporal densities (1/Δt), and UTC labels
+│   ├── deduplication_service.py     # Character shingles (k=5) + MinHashLSH
+│   └── topic_pipeline_service.py    # Facade to PipelineOrchestrator
 │
-├── models/                          # Abstracciones de datos y esquemas Pydantic
-│   ├── archive.py                   # StanceTreeArchive: context manager para leer el .zip
-│   ├── dataset_wrapper.py           # TweetDataset: mapping, columnas, geo y Snowflake IDs
-│   ├── dataset.py                   # Esquemas de upload, mapping y status
-│   └── tree.py                      # Esquemas de nodos, árbol y listados
+├── models/                          # Data abstractions and Pydantic schemas
+│   ├── archive.py                   # StanceTreeArchive: context manager for reading .zip files
+│   ├── dataset_wrapper.py           # TweetDataset: mapping, column resolution, geo, Snowflake IDs
+│   ├── dataset.py                   # Upload, mapping, and status schemas
+│   └── tree.py                      # Node, tree, and listing schemas
 │
 ├── repositories/
-│   └── tree_repository.py           # Gestión de .zip en results/ sincronizada con ES
+│   └── tree_repository.py           # .zip storage in results/ synchronized with ES
 │
 ├── templates/
-│   └── globe.html                   # Interfaz 3D interactiva del globo (Three.js / WebGL)
+│   └── globe.html                   # Interactive 3D globe UI (Three.js / WebGL)
 │
 └── tests/
-    ├── test_stance_detection.py     # Tests unitarios del flujo Teacher-Student y Stage 2
-    └── evaluate_stance.py           # CLI parametrizable de accuracy, Macro-F1 y matriz de confusión
+    ├── test_stance_detection.py     # Unit tests for Teacher-Student flow and pipeline stages
+    └── evaluate_stance.py           # Configurable CLI benchmark (Accuracy, Macro-F1, confusion matrix)
 ```
 
 ---
 
-## Formato del Paquete `StanceTree_{id}.zip`
+## `StanceTree_{id}.zip` Package Format
 
-Cada árbol procesado se guarda como un único archivo autocontenido con **6 artefactos canónicos**, leídos en memoria por [`StanceTreeArchive`](./models/archive.py):
+Each processed tree is stored as a single self-contained archive with **6 canonical artifacts**, read in memory via [`StanceTreeArchive`](./models/archive.py):
 
-| Archivo interno | Método de lectura | Contenido |
+| Internal File | Reader Method | Contents |
 | :--- | :--- | :--- |
-| `hierarchical_topics.csv` | `get_hierarchy_df()` | Ramas del dendrograma (`Parent_ID`, `Parent_Name`, `Child_Left_ID`, `Child_Right_ID`, `Distance`, `Topics`, `Color`, `argument_gemma`). |
-| `arguments.csv` | `get_arguments_df()` | Tópicos hoja (`topic`, `op1`, `op2`, `op3`, `argument_gemma`, `color`, `stance`). |
-| `dataset_processed.csv` | `get_dataset_df()` | Todas las opiniones etiquetadas con `Topic` (columnas de ID de Twitter leídas como `str` para evitar pérdida de precisión en 64 bits). |
+| `hierarchical_topics.csv` | `get_hierarchy_df()` | Dendrogram branches (`Parent_ID`, `Parent_Name`, `Child_Left_ID`, `Child_Right_ID`, `Distance`, `Topics`, `Color`, `argument_gemma`). |
+| `arguments.csv` | `get_arguments_df()` | Leaf topics (`topic`, `op1`, `op2`, `op3`, `argument_gemma`, `color`, `stance`). |
+| `dataset_processed.csv` | `get_dataset_df()` | All opinions tagged with `Topic` (Twitter ID columns read as `str` to prevent 64-bit precision loss). |
 | `metadata.json` | `get_metadata()` | `{"is_twitter": bool, "title": str}`. |
-| `timeline.json` | `get_timeline()` | `timelineLabels` (21 fechas UTC), `densities` (20 valores en `0..1`) y `nodes[id]` con `sizes` y `colors` acumulados en `0..1`. |
-| `geodata.json` | `get_geodata()` | Puntos agrupados por grilla de `0.1°` (~11 km), estadísticas globales y series temporales por cluster. |
+| `timeline.json` | `get_timeline()` | `timelineLabels` (21 UTC dates), `densities` (20 values in `0..1`), and `nodes[id]` with cumulative `sizes` and `colors` in `0..1`. |
+| `geodata.json` | `get_geodata()` | Points aggregated on a `0.1°` (~11 km) grid, global statistics, and per-cluster time series. |
 
 ---
 
-## Formato de Entrada (CSV y `mapping_config`)
+## Input Format (CSV and `mapping_config`)
 
-### Ejemplo de CSV de entrada
-El backend detecta columnas automáticamente por nombres comunes (`full_text`/`text`/`document`, `stance_t`/`stance`, `latitude`/`lat`, `longitude`/`lon`/`lng`, `tweet_id`/`id`, `created_at`/`date`), o bien usando un `mapping_config` explícito:
+### Sample Input CSV
+The backend auto-detects columns from common names (`full_text`/`text`/`document`, `stance_t`/`stance`, `latitude`/`lat`, `longitude`/`lon`/`lng`, `tweet_id`/`id`, `created_at`/`date`), or accepts an explicit `mapping_config`:
 
 ```csv
 tweet_id,full_text,stance_t,latitude,longitude,created_at
@@ -460,56 +460,56 @@ tweet_id,full_text,stance_t,latitude,longitude,created_at
 1512345678909876543,"Carbon taxes hurt working families every winter",0.0,-34.6037,-58.3816,2022-04-08 15:05:00
 ```
 
-* **Escala interna de postura (`stance_t`):** `2.0` = Pro (a favor) · `1.0` = Neutral · `0.0` = Anti (en contra).
-* **Extracción de fechas (`TweetDataset.extract_timestamps`):**
-  1. Si `isTwitterDataset` es `true` y hay ID de Twitter, decodifica la fecha exacta en milisegundos con **Twitter Snowflake**: `(int(id) >> 22) + 1288834974657`.
-  2. Si no, parsea la columna de fecha (`created_at`, `date`, `timestamp`, `time`).
-  3. Si no existen fechas, usa el índice de fila (`0, 1, 2, ...`).
+* **Internal stance scale (`stance_t`):** `2.0` = Pro (in favor) · `1.0` = Neutral · `0.0` = Anti (against).
+* **Timestamp extraction (`TweetDataset.extract_timestamps`):**
+  1. If `isTwitterDataset` is `true` and a Twitter ID is present, decodes the exact millisecond timestamp via **Twitter Snowflake**: `(int(id) >> 22) + 1288834974657`.
+  2. Otherwise parses the date column (`created_at`, `date`, `timestamp`, `time`).
+  3. If no dates exist, falls back to the row index (`0, 1, 2, ...`).
 
-### Ejemplo de `mapping_config` (campo opcional de `POST /upload-dataset`)
+### Sample `mapping_config` (optional field in `POST /upload-dataset`)
 ```json
 {
-  "textColumn": "comentario",
-  "stanceColumn": "postura",
+  "textColumn": "comment",
+  "stanceColumn": "stance",
   "proValues": ["Pro", "favor", "2.0"],
-  "antiValues": ["Anti", "contra", "0.0"],
+  "antiValues": ["Anti", "against", "0.0"],
   "latitudeColumn": "lat",
   "longitudeColumn": "lng",
   "isTwitterDataset": true,
   "tweetIdColumn": "status_id",
-  "stanceTarget": "Cambio climatico"
+  "stanceTarget": "Climate change"
 }
 ```
-> Si `stanceColumn` es `null` y se envía `stanceTarget`, la Etapa 2 clasifica las posturas automáticamente con LLM + SetFit respecto a ese tema.
+> If `stanceColumn` is `null` and `stanceTarget` is provided, Stage 2 automatically classifies stances using Teacher LLM + Student SetFit with respect to that topic.
 
 ---
 
-## Referencia de Endpoints REST y Ejemplos JSON
+## REST Endpoint Reference and JSON Examples
 
-Documentación interactiva Swagger disponible al levantar el servidor en `http://localhost:8000/docs`.
+Interactive Swagger documentation is available once the server is running at `http://localhost:8000/docs`.
 
-| Grupo | Método y Ruta | Descripción |
+| Group | Method & Path | Description |
 | :--- | :--- | :--- |
-| **Salud** | `GET /` | Estado del servidor, Elasticsearch y LLM. |
-| **Pipeline** | `POST /upload-dataset` | Sube CSV (`stage=2`) o ZIP (`stage=3`) y encola el procesamiento en segundo plano. |
-| | `GET /status/{task_id}` | Progreso (`0..100`), mensaje actual, `queue_position` y `result_path`. |
-| **Árboles** | `GET /user/{u}/trees` | Lista los `.zip` del usuario ordenados por fecha de modificación. |
-| | `GET /user/{u}/visualize/{f}` | Layout 2D completo + timeline (alias: `/user/{u}/tree_visual_data/{f}`). |
-| | `GET /user/{u}/node_hierarchy/{f}/{id}?levels=1` | Subárbol desde `id` hasta profundidad `levels`. |
-| | `GET /user/{u}/node_details/{f}/{id}` | Argumento LLM, porcentajes de postura y sub-tópicos. |
-| | `GET /user/{u}/node_items/{f}/{id}` | Opiniones individuales (`text`, `stance`, `tweet_id`) del nodo. |
-| | `GET /user/{u}/download/{f}` | Descarga directa del `.zip`. |
-| | `POST /user/{u}/rename` | Renombra el `.zip` y sincroniza el índice en Elasticsearch. |
-| **Búsqueda** | `GET /user/{u}/search/{f}?q=palabra` | Devuelve `matching_topic_ids` y `total_hits` desde Elasticsearch (`503` si ES falla). |
-| | `POST /user/{u}/reindex/{f}` | Reindexa `dataset_processed.csv` del `.zip` en Elasticsearch. |
-| **Globo 3D** | `GET /globe/{u}/{f}` | Página HTML interactiva WebGL (Three.js). |
-| | `GET /user/{u}/geodata/{f}` | Devuelve `geodata.json` cacheado directo del `.zip`. |
-| | `GET /user/{u}/geosearch/{f}?q=palabra` | Filtra puntos geográficos usando Elasticsearch. |
-| **Públicos** | `GET /public/trees` | Lista los árboles del catálogo comunitario. |
-| | `POST /user/{u}/publish/{f}` · `DELETE .../unpublish/{f}` | Publica o despublica un árbol (copiando o borrando su índice en ES). |
-| | `GET /public/{visualize,node_hierarchy,globe,geodata,geosearch}/...` | Acceso abierto a árboles publicados (`user_id="public"`). |
+| **Health** | `GET /` | Server, Elasticsearch, and LLM status. |
+| **Pipeline** | `POST /upload-dataset` | Uploads a CSV (`stage=2`) or ZIP (`stage=3`) and queues background processing. |
+| | `GET /status/{task_id}` | Progress (`0..100`), status message, `queue_position`, and `result_path`. |
+| **Trees** | `GET /user/{u}/trees` | Lists the user's `.zip` files sorted by modification date. |
+| | `GET /user/{u}/visualize/{f}` | Full 2D layout + timeline (alias: `/user/{u}/tree_visual_data/{f}`). |
+| | `GET /user/{u}/node_hierarchy/{f}/{id}?levels=1` | Subtree rooted at `id` up to depth `levels`. |
+| | `GET /user/{u}/node_details/{f}/{id}` | LLM argument, stance percentages, and sub-topics. |
+| | `GET /user/{u}/node_items/{f}/{id}` | Individual opinions (`text`, `stance`, `tweet_id`) belonging to the node. |
+| | `GET /user/{u}/download/{f}` | Direct `.zip` file download. |
+| | `POST /user/{u}/rename` | Renames the `.zip` and synchronizes its Elasticsearch index. |
+| **Search** | `GET /user/{u}/search/{f}?q=keyword` | Returns `matching_topic_ids` and `total_hits` from Elasticsearch (`503` if ES is unavailable). |
+| | `POST /user/{u}/reindex/{f}` | Reindexes `dataset_processed.csv` from the `.zip` into Elasticsearch. |
+| **3D Globe** | `GET /globe/{u}/{f}` | Interactive WebGL (Three.js) HTML page. |
+| | `GET /user/{u}/geodata/{f}` | Returns cached `geodata.json` directly from the `.zip`. |
+| | `GET /user/{u}/geosearch/{f}?q=keyword` | Filters geographic clusters using Elasticsearch. |
+| **Public** | `GET /public/trees` | Lists published trees in the community catalog. |
+| | `POST /user/{u}/publish/{f}` · `DELETE .../unpublish/{f}` | Publishes or unpublishes a tree (copying or deleting its ES index). |
+| | `GET /public/{visualize,node_hierarchy,globe,geodata,geosearch}/...` | Open access to published trees (`user_id="public"`). |
 
-### Ejemplos de respuestas JSON
+### JSON Response Examples
 
 <details>
 <summary><strong>GET /status/{task_id}</strong></summary>
@@ -518,7 +518,7 @@ Documentación interactiva Swagger disponible al levantar el servidor en `http:/
 {
   "status": "processing",
   "progress": 68,
-  "message": "Stage 3: Construyendo dendrograma polarizado...",
+  "message": "Stage 3: Building polarized dendrogram...",
   "error": null,
   "result_path": null,
   "queue_position": null
@@ -586,30 +586,30 @@ Documentación interactiva Swagger disponible al levantar el servidor en `http:/
 
 ---
 
-## Variables de Entorno (`config.py`)
+## Environment Variables (`config.py`)
 
-Copiá [`.env.example`](./.env.example) a `.env` para personalizar el entorno del servidor sin editar código:
+Copy [`.env.example`](./.env.example) to `.env` to customize the server environment without modifying code:
 
-| Variable | Valor por defecto | Descripción |
+| Variable | Default | Description |
 | :--- | :--- | :--- |
-| `HOST` / `PORT` | `0.0.0.0` / `8000` | Dirección y puerto donde escucha Uvicorn. |
-| `DEBUG` | `False` | Activa recarga automática en desarrollo. |
-| `ES_HOST` | `http://127.0.0.1:9200` | URL del clúster de Elasticsearch. |
-| `ES_ENABLED` | `True` | Habilita o deshabilita la conexión con Elasticsearch. |
-| `LLM_PROVIDER` | `ollama` | Motor de inferencia: `"ollama"` o `"llama-cpp"`. |
-| `OLLAMA_HOST` | `http://127.0.0.1:11434` | URL del servidor Ollama. |
-| `OLLAMA_MODEL` | `gemma3:4b` | Modelo en Ollama (ej. `gemma3:4b`, `gemma4:e4b`, `gemma4:12b`). |
-| `LLAMA_CPP_MODEL_PATH` | `""` | Ruta local a un `.gguf` (solo si `LLM_PROVIDER=llama-cpp`). |
-| `STANCE_TARGET_PER_CLASS` | `150` | Cuota mínima de muestras Pro y Anti del Teacher LLM (y tope balanceado por clase en SetFit). |
-| `STANCE_MAX_LLM_SAMPLES` | `1500` | Tope máximo de opiniones que clasifica el LLM antes de entrenar SetFit. |
-| `STANCE_SETFIT_MODEL` | `paraphrase-multilingual-MiniLM-L12-v2` | Modelo base de embeddings usado por SetFit para predecir el resto del dataset. |
-| `UPLOAD_DIR` / `RESULTS_DIR` | `./uploads`, `./results` | Carpetas de CSVs temporales y árboles `.zip` persistidos. |
+| `HOST` / `PORT` | `0.0.0.0` / `8000` | Address and port where Uvicorn listens. |
+| `DEBUG` | `False` | Enables auto-reload in development. |
+| `ES_HOST` | `http://127.0.0.1:9200` | Elasticsearch cluster URL. |
+| `ES_ENABLED` | `True` | Enables or disables the Elasticsearch connection. |
+| `LLM_PROVIDER` | `ollama` | Inference backend: `"ollama"` or `"llama-cpp"`. |
+| `OLLAMA_HOST` | `http://127.0.0.1:11434` | Ollama server URL. |
+| `OLLAMA_MODEL` | `gemma3:4b` | Model name in Ollama (e.g., `gemma3:4b`, `gemma4:e4b`, `gemma4:12b`). |
+| `LLAMA_CPP_MODEL_PATH` | `""` | Local path to a `.gguf` model (only when `LLM_PROVIDER=llama-cpp`). |
+| `STANCE_TARGET_PER_CLASS` | `150` | Minimum Pro/Anti sample quota for the Teacher LLM (and balanced cap per class in SetFit). |
+| `STANCE_MAX_LLM_SAMPLES` | `1500` | Maximum number of opinions classified by the LLM before training SetFit. |
+| `STANCE_SETFIT_MODEL` | `paraphrase-multilingual-MiniLM-L12-v2` | Base embedding model used by SetFit to predict the rest of the dataset. |
+| `UPLOAD_DIR` / `RESULTS_DIR` | `./uploads`, `./results` | Directories for temporary CSV uploads and persisted `.zip` stance trees. |
 
 ---
 
-## Instalación y Ejecución
+## Installation and Execution
 
-### Opción 1: Docker + GPU NVIDIA
+### Option 1: Docker + NVIDIA GPU
 ```bash
 cd backend
 docker build -t polvizx-backend .
@@ -620,7 +620,7 @@ docker run --gpus all -p 8000:8000 \
   polvizx-backend
 ```
 
-### Opción 2: Entorno Python en Linux
+### Option 2: Python Environment on Linux
 ```bash
 cd backend
 cp .env.example .env
