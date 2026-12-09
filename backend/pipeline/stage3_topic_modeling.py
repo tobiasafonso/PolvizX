@@ -214,24 +214,35 @@ class Stage3TopicModeling:
         # Ajustamos min_df segun el tamano del dataset para mantener vocabulario util en datasets chicos y grandes
         ctx.update_status(52, "Stage 3: Generando nombres de los clusters...")
         min_df = compute_adaptive_min_df(len(docs))
-        vectorizer_model = CountVectorizer(stop_words="english", min_df=min_df, max_features=50000)
-        representation_model = KeyBERTInspired()
+
+        def _create_topic_model(vec_min_df: int):
+            vectorizer_model = CountVectorizer(stop_words="english", min_df=vec_min_df, max_features=50000)
+            representation_model = KeyBERTInspired()
+            return BERTopic(
+                language="english",
+                calculate_probabilities=False,
+                umap_model=gpu_umap,
+                hdbscan_model=gpu_hdbscan,
+                embedding_model=embedding_model,
+                vectorizer_model=vectorizer_model,
+                representation_model=representation_model,
+                verbose=True,
+            )
 
         # Utilizamos las variables seteadas configuradas para entrenar el modelo BERT que clasifica
         ctx.update_status(56, "Stage 3: Entrenando modelo BERTopic...")
-        topic_model = BERTopic(
-            language="english",
-            calculate_probabilities=False,
-            umap_model=gpu_umap,
-            hdbscan_model=gpu_hdbscan,
-            embedding_model=embedding_model,
-            vectorizer_model=vectorizer_model,
-            representation_model=representation_model,
-            verbose=True,
-        )
+        topic_model = _create_topic_model(min_df)
 
         # Con el modelo BERT que generamos clasificamos cada opinion en su topico correspondiente
-        topics, _ = topic_model.fit_transform(docs, embeddings)
+        # Si HDBSCAN descubre menos topicos que min_df, hacemos fallback automatico a min_df=1
+        try:
+            topics, _ = topic_model.fit_transform(docs, embeddings)
+        except ValueError as exc:
+            if "max_df" in str(exc) and min_df > 1:
+                topic_model = _create_topic_model(1)
+                topics, _ = topic_model.fit_transform(docs, embeddings)
+            else:
+                raise
         ctx.df_unique["Topic"] = topics
         return topic_model, embedding_model, embeddings
 

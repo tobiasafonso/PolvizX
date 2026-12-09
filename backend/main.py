@@ -1,3 +1,10 @@
+# Pre-importar cuML antes de que PyTorch/SetFit inicialice CUDA (evita segfault en cudf/numba)
+try:
+    from cuml.manifold import UMAP as _cuUMAP  # noqa: F401
+    from cuml.cluster import HDBSCAN as _cuHDBSCAN  # noqa: F401
+except Exception:
+    pass
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager

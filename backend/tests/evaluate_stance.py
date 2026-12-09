@@ -336,7 +336,8 @@ def print_report(report: Dict[str, Any]):
     if cm:
         print("\nMatriz de confusion global (filas = Real, columnas = Predicho):")
         cols = [CLASS_NAMES[c] for c in CLASS_VALUES]
-        print(f"  {'Real \\ Pred':<16}" + "".join(f"{c:>15}" for c in cols))
+        header = "Real \\ Pred"
+        print(f"  {header:<16}" + "".join(f"{c:>15}" for c in cols))
         for r in cols:
             vals = "".join(f"{cm[r][c]:>15}" for c in cols)
             print(f"  {r:<16}{vals}")

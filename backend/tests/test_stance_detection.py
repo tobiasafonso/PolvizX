@@ -91,6 +91,13 @@ class TestStanceDetectionService(unittest.TestCase):
         self.assertEqual(svc.parse_llm_label("NEUTRAL"), STANCE_NEUTRAL)
         self.assertEqual(svc.parse_llm_label(""), STANCE_NEUTRAL)
 
+    def test_build_prompt_disambiguates_stance_from_negative_sentiment(self):
+        svc = StanceDetectionService(llm_service=FakeLLMService())
+        prompt = svc.build_prompt("Rising seas threaten coastal cities!", "climate change")
+        self.assertIn("Do not confuse negative emotion or concern", prompt)
+        self.assertIn('Opinion: "Rising seas threaten coastal cities!"', prompt)
+        self.assertNotIn("factual", prompt.lower())
+
     def test_stops_once_150_pro_and_150_anti_reached_ignoring_neutral_quota(self):
         # Dataset desbalanceado en neutrales: 400 Pro, 400 Anti, solo 20 Neutral
         texts = (

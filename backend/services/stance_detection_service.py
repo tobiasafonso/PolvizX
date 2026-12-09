@@ -50,10 +50,15 @@ class StanceDetectionService:
     def build_prompt(self, text: str, target: str) -> str:
         clean_text = str(text).strip().replace("\n", " ")[:600]
         return (
-            f"Classify the stance of the following opinion toward the topic: \"{target}\".\n"
+            f"Determine the author's stance toward the topic or claim: \"{target}\".\n"
+            "Rules:\n"
+            "- PRO: supports, agrees with, affirms the reality of, or advocates action on the topic "
+            "(even if using worried, urgent, or angry language about the problem).\n"
+            "- ANTI: opposes, denies, mocks, rejects, or argues against the topic or claim.\n"
+            "- NEUTRAL: takes no clear side, is undecided, or is unrelated to the topic.\n"
+            "Do not confuse negative emotion or concern about a problem with ANTI.\n"
             f"Opinion: \"{clean_text}\"\n"
-            "Respond with ONLY one word: PRO (in favor / supports), ANTI (against / opposes), "
-            "or NEUTRAL (neither / factual / unrelated).\n"
+            "Respond with ONLY one word (PRO, ANTI, or NEUTRAL).\n"
             "Stance:"
         )
 
