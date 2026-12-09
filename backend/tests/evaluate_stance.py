@@ -263,11 +263,14 @@ def evaluate_stance_pipeline(
 
     overall_metrics = compute_classification_metrics(true_stances, final_preds)
 
+    pro_def, anti_def = getattr(service, "last_stance_definitions", ("", ""))
     report = {
         "config": {
             "target": target,
             "oracle_teacher": oracle_teacher,
             "ollama_model": None if oracle_teacher else service.llm.ollama_model,
+            "auto_define_stances": False if oracle_teacher else service.auto_define_stances,
+            "inferred_rubric": {"pro": pro_def, "anti": anti_def} if (pro_def and anti_def) else None,
             "setfit_model": service.setfit_model_name,
             "target_per_class": service.target_per_class,
             "max_llm_samples": service.max_llm_samples,
@@ -309,6 +312,9 @@ def print_report(report: Dict[str, Any]):
     print("=" * 72)
     teacher_desc = "ORACLE (etiquetas reales)" if cfg["oracle_teacher"] else f"LLM ({cfg['ollama_model']})"
     print(f"Tema: {cfg['target']} | Total opiniones: {cfg['total_opinions']}")
+    rubric = cfg.get("inferred_rubric")
+    if rubric:
+        print(f"Rubrica inferida -> PRO: {rubric['pro']} | ANTI: {rubric['anti']}")
     print(f"Teacher: {teacher_desc} -> {cfg['teacher_labeled_count']} clasificadas ({tm['teacher']}s)")
     print(
         f"Student: {cfg['setfit_model']} -> entrenado con {cfg['balanced_train_count']} balanceadas, "
@@ -363,6 +369,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--ollama-host", default=settings.OLLAMA_HOST, help="URL de Ollama.")
     parser.add_argument("--target-per-class", type=int, default=settings.STANCE_TARGET_PER_CLASS, help="Cuota minima Pro/Anti y tope balanceado por clase (default: 150).")
     parser.add_argument("--max-llm-samples", type=int, default=settings.STANCE_MAX_LLM_SAMPLES, help="Tope maximo de opiniones revisadas por el LLM (default: 1500).")
+    parser.add_argument("--no-auto-rubric", action="store_true", help="Desactiva la inferencia automatica de definiciones PRO/ANTI antes de clasificar.")
     parser.add_argument("--oracle-teacher", action="store_true", help="Usa etiquetas reales como Teacher para medir el techo de SetFit.")
 
     # Parametros del Student (SetFit)
@@ -405,6 +412,7 @@ def main(argv: Optional[Sequence[str]] = None):
         num_epochs=args.num_epochs,
         batch_size=args.batch_size,
         seed=args.seed,
+        auto_define_stances=not args.no_auto_rubric,
     )
 
     report, predictions_df = evaluate_stance_pipeline(

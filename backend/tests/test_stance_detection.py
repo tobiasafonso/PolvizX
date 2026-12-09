@@ -51,6 +51,7 @@ from services.stance_detection_service import (
     STANCE_NEUTRAL,
     STANCE_PRO,
     StanceDetectionService,
+    parse_stance_definitions,
 )
 
 
@@ -98,6 +99,58 @@ class TestStanceDetectionService(unittest.TestCase):
         self.assertIn('Opinion: "Rising seas threaten coastal cities!"', prompt)
         self.assertNotIn("factual", prompt.lower())
 
+    def test_auto_stance_rubric_parsing_and_injection(self):
+        # 1. Parser de JSON limpio, con markdown, truncado y fallback invalido
+        self.assertEqual(
+            parse_stance_definitions(
+                '```json\n{"pro_definition": "Affirms climate change is real", "anti_definition": "Denies climate change"}\n```'
+            ),
+            ("Affirms climate change is real", "Denies climate change"),
+        )
+        self.assertEqual(
+            parse_stance_definitions(
+                '{"pro_definition": "Supports vaccination campaigns", "anti_definition": "Opposes vaccine mandates"'
+            ),
+            ("Supports vaccination campaigns", "Opposes vaccine mandates"),
+        )
+        self.assertEqual(parse_stance_definitions("not valid json"), ("", ""))
+
+        # 2. Integracion en collect_teacher_labels: 1 llamada para rubrica + inyeccion en cada prompt
+        class RubricAndStanceLLM:
+            def __init__(self):
+                self.rubric_calls = 0
+                self.classify_prompts = []
+
+            def is_available(self):
+                return True
+
+            def call(self, instruction, max_tokens=8, temperature=0.0):
+                if "pro_definition" in instruction:
+                    self.rubric_calls += 1
+                    return '{"pro_definition": "Believes climate change is real and urgent", "anti_definition": "Denies climate change or calls it a hoax"}'
+                self.classify_prompts.append(instruction)
+                return "PRO" if "tag_pro" in instruction.lower() else "ANTI"
+
+        llm = RubricAndStanceLLM()
+        svc = StanceDetectionService(
+            llm_service=llm,
+            target_per_class=2,
+            max_llm_samples=10,
+            seed=42,
+            auto_define_stances=True,
+        )
+        texts = ["Ice melts tag_pro", "Act now tag_pro", "Total hoax tag_anti", "Fake crisis tag_anti"]
+        labels = svc.collect_teacher_labels(texts, target="climate change")
+
+        self.assertEqual(llm.rubric_calls, 1)
+        self.assertEqual(
+            svc.last_stance_definitions,
+            ("Believes climate change is real and urgent", "Denies climate change or calls it a hoax"),
+        )
+        self.assertEqual(len(labels), 4)
+        self.assertTrue(all("Believes climate change is real and urgent" in p for p in llm.classify_prompts))
+        self.assertTrue(all("Denies climate change or calls it a hoax" in p for p in llm.classify_prompts))
+
     def test_stops_once_150_pro_and_150_anti_reached_ignoring_neutral_quota(self):
         # Dataset desbalanceado en neutrales: 400 Pro, 400 Anti, solo 20 Neutral
         texts = (
@@ -130,6 +183,7 @@ class TestStanceDetectionService(unittest.TestCase):
             target_per_class=150,
             max_llm_samples=1500,
             seed=42,
+            auto_define_stances=False,
         )
 
         labels = svc.collect_teacher_labels(texts, target="Climate change")
@@ -164,6 +218,7 @@ class TestStanceDetectionService(unittest.TestCase):
             target_per_class=10,
             max_llm_samples=40,
             seed=7,
+            auto_define_stances=False,
         )
 
         captured = {}
@@ -187,7 +242,13 @@ class TestStanceDetectionService(unittest.TestCase):
     def test_small_dataset_skips_student_when_fully_labeled_by_llm(self):
         texts = [f"Opinion {i} tag_pro" for i in range(15)] + [f"Opinion {i} tag_anti" for i in range(15)]
         llm = FakeLLMService()
-        svc = StanceDetectionService(llm_service=llm, target_per_class=150, max_llm_samples=1500, seed=1)
+        svc = StanceDetectionService(
+            llm_service=llm,
+            target_per_class=150,
+            max_llm_samples=1500,
+            seed=1,
+            auto_define_stances=False,
+        )
 
         def fail_if_called(*args, **kwargs):
             raise AssertionError("No deberia entrenar SetFit si el LLM ya etiqueto todo el dataset")

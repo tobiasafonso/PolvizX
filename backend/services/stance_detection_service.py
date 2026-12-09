@@ -1,4 +1,5 @@
 import gc
+import json
 import random
 import re
 from collections import Counter
@@ -17,10 +18,54 @@ STANCE_TO_LABEL = {STANCE_ANTI: 0, STANCE_NEUTRAL: 1, STANCE_PRO: 2}
 MIN_CLASS_EXAMPLES = 8
 
 
+def parse_stance_definitions(raw_response: str) -> Tuple[str, str]:
+    """Extrae (pro_definition, anti_definition) del JSON generado por el LLM con fallback seguro."""
+    text = (raw_response or "").strip()
+    if not text:
+        return "", ""
+
+    cleaned = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned).strip()
+
+    pro_def, anti_def = "", ""
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        try:
+            parsed = json.loads(cleaned[start:end + 1])
+            if isinstance(parsed, dict):
+                pro_val = parsed.get("pro_definition")
+                anti_val = parsed.get("anti_definition")
+                if isinstance(pro_val, str):
+                    pro_def = pro_val
+                if isinstance(anti_val, str):
+                    anti_def = anti_val
+        except (ValueError, TypeError):
+            pass
+
+    if not pro_def:
+        match = re.search(r'"pro_definition"\s*:\s*"((?:\\.|[^"\\])+)"', cleaned, flags=re.DOTALL)
+        if match:
+            pro_def = match.group(1).replace('\\"', '"').replace("\\n", " ")
+    if not anti_def:
+        match = re.search(r'"anti_definition"\s*:\s*"((?:\\.|[^"\\])+)"', cleaned, flags=re.DOTALL)
+        if match:
+            anti_def = match.group(1).replace('\\"', '"').replace("\\n", " ")
+
+    pro_def = re.sub(r"\s+", " ", pro_def).strip()[:200]
+    anti_def = re.sub(r"\s+", " ", anti_def).strip()[:200]
+
+    # Solo aceptamos la rubrica si ambas definiciones tienen contenido util
+    if len(pro_def) < 5 or len(anti_def) < 5:
+        return "", ""
+    return pro_def, anti_def
+
+
 class StanceDetectionService:
     #--------------------------------------------------------------------------------------------------#
     #                                    Stance Detection Service                                      #
     #----Responsabilidad:------------------------------------------------------------------------------#
+    #    - Inferir automaticamente definiciones PRO/ANTI del debate mirando una muestra del dataset    #
     #    - Clasificar muestras con el LLM (Teacher) hasta juntar al menos 150 Pro y 150 Anti           #
     #      (con tope de seguridad)                                                                     #
     #    - Entrenar un modelo SetFit (Student) con un set balanceado de hasta 150 ejemplos por clase   #
@@ -37,6 +82,8 @@ class StanceDetectionService:
         num_epochs: int = 1,
         batch_size: int = 16,
         seed: int = 42,
+        auto_define_stances: bool = True,
+        rubric_sample_size: int = 10,
     ):
         self.llm = llm_service or LLMService()
         self.target_per_class = target_per_class or settings.STANCE_TARGET_PER_CLASS
@@ -46,15 +93,70 @@ class StanceDetectionService:
         self.num_epochs = num_epochs
         self.batch_size = batch_size
         self.seed = seed
+        self.auto_define_stances = auto_define_stances
+        self.rubric_sample_size = rubric_sample_size
+        self.last_stance_definitions: Tuple[str, str] = ("", "")
 
-    def build_prompt(self, text: str, target: str) -> str:
+    def build_rubric_prompt(self, sample_texts: List[str], target: str) -> str:
+        cleaned_samples = [
+            str(t).strip().replace("\n", " ")[:220]
+            for t in sample_texts
+            if str(t).strip()
+        ]
+        snippets = "\n".join(f"- {s}" for s in cleaned_samples)
+        return (
+            f'You are preparing a stance classification guide for a dataset about: "{target}".\n'
+            "Read these sample opinions from the dataset:\n"
+            f"{snippets}\n\n"
+            "Define in one short phrase each what PRO and ANTI mean in this debate:\n"
+            "- pro_definition: what opinions taking the supportive, affirmative, or pro-action side argue.\n"
+            "- anti_definition: what opinions taking the opposing, skeptical, or denial side argue.\n"
+            "Important: if the topic is a problem or phenomenon (such as climate change or a disease), "
+            "expressing worry or anger about its harm belongs to PRO (acknowledging it or demanding action), "
+            "NOT ANTI.\n"
+            'Return ONLY valid JSON: {"pro_definition": "...", "anti_definition": "..."}\n'
+            "Output:"
+        )
+
+    def infer_stance_definitions(self, texts: List[str], target: str) -> Tuple[str, str]:
+        if not texts or not target:
+            return "", ""
+        rng = random.Random(self.seed)
+        k = min(len(texts), self.rubric_sample_size)
+        sample_texts = rng.sample(texts, k) if len(texts) > k else list(texts)
+        prompt = self.build_rubric_prompt(sample_texts, target)
+        try:
+            raw = self.llm.call(prompt, max_tokens=160, temperature=0.1)
+            return parse_stance_definitions(raw)
+        except Exception:
+            return "", ""
+
+    def build_prompt(
+        self,
+        text: str,
+        target: str,
+        pro_definition: str = "",
+        anti_definition: str = "",
+    ) -> str:
         clean_text = str(text).strip().replace("\n", " ")[:600]
+        pro_rule = (
+            pro_definition.strip()
+            if pro_definition and pro_definition.strip()
+            else (
+                "supports, agrees with, affirms the reality of, or advocates action on the topic "
+                "(even if using worried, urgent, or angry language about the problem)."
+            )
+        )
+        anti_rule = (
+            anti_definition.strip()
+            if anti_definition and anti_definition.strip()
+            else "opposes, denies, mocks, rejects, or argues against the topic or claim."
+        )
         return (
             f"Determine the author's stance toward the topic or claim: \"{target}\".\n"
             "Rules:\n"
-            "- PRO: supports, agrees with, affirms the reality of, or advocates action on the topic "
-            "(even if using worried, urgent, or angry language about the problem).\n"
-            "- ANTI: opposes, denies, mocks, rejects, or argues against the topic or claim.\n"
+            f"- PRO: {pro_rule}\n"
+            f"- ANTI: {anti_rule}\n"
             "- NEUTRAL: takes no clear side, is undecided, or is unrelated to the topic.\n"
             "Do not confuse negative emotion or concern about a problem with ANTI.\n"
             f"Opinion: \"{clean_text}\"\n"
@@ -91,6 +193,16 @@ class StanceDetectionService:
         target: str,
         status_cb: Optional[Callable[[int, str], None]] = None,
     ) -> Dict[int, float]:
+        pro_def, anti_def = ("", "")
+        if self.auto_define_stances:
+            pro_def, anti_def = self.infer_stance_definitions(texts, target)
+            if status_cb and pro_def and anti_def:
+                status_cb(
+                    17,
+                    f"Stage 2: Rubrica inferida para '{target}' | PRO: {pro_def} | ANTI: {anti_def}",
+                )
+        self.last_stance_definitions = (pro_def, anti_def)
+
         # Recorremos las opiniones en orden aleatorio para evitar sesgos de fecha o archivo
         rng = random.Random(self.seed)
         indices = list(range(len(texts)))
@@ -102,7 +214,12 @@ class StanceDetectionService:
         consecutive_errors = 0
 
         for step, idx in enumerate(indices[:cap], start=1):
-            prompt = self.build_prompt(texts[idx], target)
+            prompt = self.build_prompt(
+                texts[idx],
+                target,
+                pro_definition=pro_def,
+                anti_definition=anti_def,
+            )
             try:
                 raw = self.llm.call(prompt, max_tokens=8, temperature=0.0)
                 label = self.parse_llm_label(raw)
